@@ -1,0 +1,124 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 dravr.ai
+# ABOUTME: Shared pre-commit hook for all dravr-* projects
+# ABOUTME: Checks SPDX headers, formatting, and runs lint on staged files
+
+set -e
+
+# Block Terraform state/plan files. They embed every resolved secret in
+# PLAINTEXT, and because tfplan is a compressed archive, content-based secret
+# scanners (GitHub, gitleaks, trufflehog) cannot see inside it. Filename is the
+# only reliable signal. State belongs in a remote encrypted backend, never git.
+STAGED_TF=$(git diff --cached --name-only --diff-filter=ACM | grep -E -e '(^|/)tfplan([-.]|$)' -e '\.tfstate($|\.)' -e '\.tfplan$' || true)
+if [ -n "$STAGED_TF" ]; then
+    echo "❌ Refusing to commit Terraform state/plan files (they embed plaintext secrets):"
+    echo "$STAGED_TF" | sed 's/^/   /'
+    echo "   Add these to .gitignore and use a remote encrypted backend (GCS/S3)."
+    exit 1
+fi
+
+# Refuse a submodule pointer that moves BACKWARDS.
+#
+# A squash merge from a branch forked before a submodule bump carries that
+# branch's older gitlink, and the merge records it over the newer one. Nothing
+# fails loudly: the submodule silently becomes the old revision, core.hooksPath
+# finds fewer hooks, validate.sh loses its register gates, and every
+# .claude/skills symlink into .build/skills dangles — a dangling skill symlink
+# is not an error, the skill simply stops existing. That is how the carnet
+# skill vanished from eight of nine live sessions on 2026-09-02
+# (dravr-platform 6105b810b rewound it, 5468acc4b put it back).
+#
+# A deliberate rollback stays possible: stage the submodule by itself.
+STAGED_LINKS=$(git diff --cached --raw | grep '^:160000 160000' || true)
+# Git exports GIT_DIR and GIT_INDEX_FILE to a hook in a linked worktree, and `git -C`
+# keeps an exported GIT_DIR, so every question below reached the superproject's
+# objects: each pointer read as missing and the guard never ran in a worktree.
+sm_git() {
+    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY \
+        -u GIT_ALTERNATE_OBJECT_DIRECTORIES git -C "$SM_PATH" "$@"
+}
+if [ -n "$STAGED_LINKS" ]; then
+    STAGED_COUNT=$(git diff --cached --name-only | wc -l | tr -d ' ')
+    while IFS= read -r link; do
+        [ -n "$link" ] || continue
+        SM_OLD=$(printf '%s' "$link" | awk '{print $3}')
+        SM_NEW=$(printf '%s' "$link" | awk '{print $4}')
+        SM_PATH=$(printf '%s' "$link" | cut -f2-)
+
+        # An uninitialized submodule cannot be interrogated. Say so rather than
+        # passing silently — silence is the failure this guard exists to end.
+        if [ ! -e "$SM_PATH/.git" ]; then
+            echo "⚠️  $SM_PATH pointer changed but the submodule is not checked out — direction unverified."
+            echo "   Run: git submodule update --init --recursive $SM_PATH"
+            continue
+        fi
+        if ! sm_git cat-file -e "$SM_OLD^{commit}" 2>/dev/null ||
+           ! sm_git cat-file -e "$SM_NEW^{commit}" 2>/dev/null; then
+            echo "⚠️  $SM_PATH: one of $(printf %.8s "$SM_OLD")/$(printf %.8s "$SM_NEW") is not in the submodule's objects — direction unverified."
+            echo "   Run: git -C $SM_PATH fetch --all"
+            continue
+        fi
+
+        # A rewind is exactly: the new pointer is an ancestor of the old one.
+        if sm_git merge-base --is-ancestor "$SM_NEW" "$SM_OLD" 2>/dev/null; then
+            SM_LOST=$(sm_git rev-list --count "$SM_NEW..$SM_OLD" 2>/dev/null || echo "?")
+            if [ "$STAGED_COUNT" -eq 1 ]; then
+                echo "⚠️  Rolling $SM_PATH back $SM_LOST commit(s) to $(printf %.8s "$SM_NEW") — submodule staged alone, allowed."
+            else
+                echo "❌ $SM_PATH would move BACKWARDS $SM_LOST commit(s):"
+                echo "     $(printf %.8s "$SM_OLD")  →  $(printf %.8s "$SM_NEW")"
+                echo "   Almost always a squash merge from a branch forked before a $SM_PATH bump."
+                echo "   Everything resolving through $SM_PATH degrades in silence: hooks, validation, skill symlinks."
+                echo "   Keep the newer pointer:"
+                echo "     git restore --staged $SM_PATH && git submodule update --init --recursive $SM_PATH"
+                echo "   To roll back on purpose, commit $SM_PATH on its own."
+                exit 1
+            fi
+        fi
+    done <<< "$STAGED_LINKS"
+fi
+
+# Check SPDX headers on staged Rust files
+STAGED_RS=$(git diff --cached --name-only --diff-filter=ACM | grep '\.rs$' || true)
+if [ -n "$STAGED_RS" ]; then
+    for f in $STAGED_RS; do
+        if ! head -5 "$f" | grep -q "SPDX-License-Identifier:"; then
+            echo "❌ Missing SPDX header: $f"
+            echo "   Add: // SPDX-License-Identifier: MIT OR Apache-2.0"
+            exit 1
+        fi
+    done
+fi
+
+# Check frontend lint if frontend files staged
+STAGED_TS=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|tsx)$' | grep -v 'node_modules' || true)
+if [ -n "$STAGED_TS" ]; then
+    if [ -d "frontend" ] && [ -f "frontend/package.json" ]; then
+        echo "🔍 Running frontend lint checks..."
+        # Capture rather than pipe. `bun run lint | tail` makes $? the tail's,
+        # which is always 0, and the success line below used to print with no
+        # test at all — so a real lint failure, and a missing eslint exiting
+        # 127, both reported a green check. Run in a subshell so a failed cd
+        # cannot leave the hook above the repo root. The `|| lint_status=$?`
+        # form matters under `set -e`: a plain assignment from a failing
+        # command substitution aborts the hook right here, with no message
+        # and no commit, before the toolchain-missing branch below can run.
+        lint_status=0
+        lint_output=$(cd frontend && bun run lint 2>&1) || lint_status=$?
+        if [ "$lint_status" -eq 127 ] || printf '%s' "$lint_output" | grep -q 'command not found'; then
+            # The toolchain is absent (a fresh worktree with no bun install).
+            # Say so plainly instead of claiming a pass; CI runs the real lint.
+            printf '%s\n' "$lint_output" | tail -5
+            echo "⚠️  Frontend lint SKIPPED — toolchain missing. Run: (cd frontend && bun install)"
+        elif [ "$lint_status" -ne 0 ]; then
+            printf '%s\n' "$lint_output" | tail -20
+            echo "❌ Frontend lint failed (exit $lint_status)"
+            exit 1
+        else
+            echo "✅ Frontend lint checks passed"
+        fi
+    fi
+fi
+
+echo "✅ All pre-commit checks passed"
