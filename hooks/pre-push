@@ -184,8 +184,7 @@ if [ "$TOUCHES_GATED_PATH" = false ] && [ -n "$CHANGED_FILES" ] &&
     echo "Pre-push: docs and agent config only — skipping local validation (CI still runs in full)"
     echo ""
     echo "REMINDER: Monitor CI after pushing. The Agent does NOT consider work"
-    echo "complete until CI on the pushed commit is green. See AGENTS.md →"
-    echo "'After Pushing — MANDATORY CI MONITORING'."
+    echo "complete until CI on the pushed commit is green."
     exit 0
 fi
 
@@ -212,8 +211,7 @@ if [ -f "$VALIDATE_SCRIPT" ] && [ -n "$CHANGED_FILES" ] &&
             echo "Pre-push: no path scripts/ci/pre-push-validated-paths names changed — skipping the validation marker (CI still runs in full)"
             echo ""
             echo "REMINDER: Monitor CI after pushing. The Agent does NOT consider work"
-            echo "complete until CI on the pushed commit is green. See AGENTS.md →"
-            echo "'After Pushing — MANDATORY CI MONITORING'."
+            echo "complete until CI on the pushed commit is green."
             exit 0
         fi
     fi
@@ -265,8 +263,7 @@ if [ -f "$VALIDATE_SCRIPT" ]; then
     echo "Validation marker OK (${ELAPSED}s old, commit ${CURRENT_COMMIT:0:12})"
     echo ""
     echo "REMINDER: Monitor CI after pushing. The Agent does NOT consider work"
-    echo "complete until CI on the pushed commit is green. See AGENTS.md →"
-    echo "'After Pushing — MANDATORY CI MONITORING'."
+    echo "complete until CI on the pushed commit is green."
     exit 0
 fi
 
@@ -333,8 +330,7 @@ if [ -n "$CHANGED_FILES" ] && ! printf '%s\n' "$CHANGED_FILES" | grep -qE "$RUST
     echo "Pre-push: no Rust in this push — skipping fmt and clippy (CI runs both)"
     echo ""
     echo "REMINDER: Monitor CI after pushing. The Agent does NOT consider work"
-    echo "complete until CI on the pushed commit is green. See AGENTS.md →"
-    echo "'After Pushing — MANDATORY CI MONITORING'."
+    echo "complete until CI on the pushed commit is green."
     exit 0
 fi
 
@@ -435,5 +431,4 @@ fi
 echo "Pre-push: OK"
 echo ""
 echo "REMINDER: Monitor CI after pushing. The Agent does NOT consider work"
-echo "complete until CI on the pushed commit is green. See AGENTS.md →"
-echo "'After Pushing — MANDATORY CI MONITORING'."
+echo "complete until CI on the pushed commit is green."

@@ -217,6 +217,10 @@ if [ -z "$WARNED" ] && [ -z "$FIXED" ]; then
     echo "✅ .build in sync, hooks armed, skills resolve"
 fi
 # The version of the private knowledge this session reads, when the repo uses it.
-case "$SAVOIR_OUT" in "✅ private agent knowledge: "*) echo "$SAVOIR_OUT" ;; esac
+# An absence was already reported above, with the warnings.
+case "$SAVOIR_OUT" in
+    *"AGENT KNOWLEDGE ABSENT"*) ;;
+    "✅ private agent knowledge: "*) echo "$SAVOIR_OUT" ;;
+esac
 
 exit 0

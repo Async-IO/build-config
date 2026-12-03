@@ -236,6 +236,19 @@ says "and names the dangling skills link" ".claude/skills -> ../.savoir/widget/s
 [ "$ST" = 0 ] && ok "and exits 0" || bad "bootstrap exited $ST"
 holds ".claude/skills is still the link, not a directory" test -L "$APP/.claude/skills"
 
+# ---- a clone with no directory for this repo: the bootstrap warns once
+rm -rf "$APP/.savoir"
+must git -C "$APP" remote add origin git@github.com:Async-IO/mirroir-relay.git
+run "$APP" bash .build/ci/bootstrap-repo.sh
+says "the bootstrap relays a missing repo directory" ".savoir has no mirroir-relay/AGENTS.md"
+[ "$(printf '%s\n' "$OUT" | grep -c 'has no mirroir-relay/AGENTS.md')" = 1 ] && ok "and says it once" \
+    || { bad "the absence was printed $(printf '%s\n' "$OUT" | grep -c 'has no mirroir-relay/AGENTS.md') times"; show; }
+run "$APP" bash .build/ci/bootstrap-repo.sh
+[ "$(printf '%s\n' "$OUT" | grep -c 'has no mirroir-relay/AGENTS.md')" = 1 ] && ok "a later bootstrap says it once too" \
+    || { bad "a later bootstrap printed it $(printf '%s\n' "$OUT" | grep -c 'has no mirroir-relay/AGENTS.md') times"; show; }
+[ "$ST" = 0 ] && ok "and exits 0" || bad "bootstrap exited $ST"
+must git -C "$APP" remote remove origin
+
 echo "create-worktree.sh"
 
 # ---- a new worktree has the clone before its first session

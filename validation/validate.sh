@@ -160,8 +160,19 @@ if [ -d "$RUST_ROOT/tests" ]; then
     TEST_PATHS="$TEST_PATHS $RUST_ROOT/tests/"
 fi
 
-# Verify we have something to scan
+# Verify we have something to scan. A repository whose Cargo workspace sits below the
+# root, validated without SATELLITE_CARGO_DIR, would otherwise pass having read nothing.
 if [ -z "$SRC_PATHS" ]; then
+    NESTED_MANIFESTS=""
+    if [ "$CARGO_DIR" = "." ]; then
+        NESTED_MANIFESTS=$(git -C "$PROJECT_ROOT" ls-files -- '*/Cargo.toml' 2>/dev/null | head -5)
+    fi
+    if [ -n "$NESTED_MANIFESTS" ]; then
+        echo -e "${RED}❌ No Rust sources at the root, but this repository tracks a Cargo workspace below it:${NC}"
+        printf '%s\n' "$NESTED_MANIFESTS" | sed 's/^/   /'
+        echo "   Name it: SATELLITE_CARGO_DIR=<dir> .build/validation/validate.sh"
+        exit 1
+    fi
     echo -e "${YELLOW}No Rust source directories found, skipping${NC}"
     exit 0
 fi

@@ -488,10 +488,17 @@ else
 fi
 if [ "$(sub_exit "$repo" runner/)" = "0" ]; then pass "a trailing slash names the same workspace"; else fail "runner/ with a slash failed: $(plain | grep '❌' || true)"; fi
 if [ "$(validate_exit "$repo")" = "0" ] && plain | grep -q 'No Rust source directories found'; then
-  pass "without SATELLITE_CARGO_DIR the root has no Rust to scan"
+  pass "outside git, a root with no Rust has nothing to scan"
 else
-  fail "the root of a subdirectory workspace did not report its absence: $(plain | tail -3)"
+  fail "a root with no Rust outside git did not report its absence: $(plain | tail -3)"
 fi
+git -C "$repo" init -q && git -C "$repo" add -A
+if [ "$(validate_exit "$repo")" = "1" ] && plain | grep -q 'tracks a Cargo workspace below it' && plain | grep -q 'runner/Cargo.toml'; then
+  pass "without SATELLITE_CARGO_DIR a tracked runner/Cargo.toml fails instead of passing on nothing"
+else
+  fail "a tracked runner/Cargo.toml without SATELLITE_CARGO_DIR did not fail: $(plain | tail -3)"
+fi
+if [ "$(sub_exit "$repo" runner)" = "0" ]; then pass "and SATELLITE_CARGO_DIR=runner passes the same repo"; else fail "SATELLITE_CARGO_DIR=runner failed in git: $(plain | grep '❌' || true)"; fi
 
 repo="$(sub_fixture sub-unwrap <<'EOF'
 pub fn first(v: &[u32]) -> u32 {

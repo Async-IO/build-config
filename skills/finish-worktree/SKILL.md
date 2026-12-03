@@ -107,7 +107,8 @@ A squash that moves `.build` is validated on the new `.build`: the script runs
 submodule checkout.
 
 The commit message is yours alone: no trailers, no attribution. The commit-msg hook
-enforces a subject of at most 72 characters followed by a blank line.
+enforces a conventional `type(scope): subject` of at most 100 characters, a blank line 2, and
+at most one line of detail after it.
 
 Cleanup: `submodule deinit` then `git worktree remove --force` (a worktree from
 `create-worktree` carries the `.build` submodule), `git branch -D` (a squash is not seen

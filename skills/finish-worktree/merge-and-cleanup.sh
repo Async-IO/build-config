@@ -392,8 +392,8 @@ elif [[ -t 0 ]]; then
     {
         echo ""
         echo ""
-        echo "# Squash of $BRANCH_NAME. Line 1: subject (<=72 chars). Line 2: blank."
-        echo "# Line 3+: what changed and why. Lines starting with # are dropped."
+        echo "# Squash of $BRANCH_NAME. Line 1: type(scope): subject (<=100 chars). Line 2: blank."
+        echo "# Line 3, optional: one line on what changed and why. Lines starting with # are dropped."
         echo "# The branch's commits, oldest first:"
         git log --reverse --format='#   %s' "origin/main..$REMOTE_BRANCH"
     } > "$TMP_MESSAGE"
