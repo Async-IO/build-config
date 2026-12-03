@@ -13,11 +13,11 @@ user-invocable: true
 **Then watch CI, and once every lane is green, land the branch with `merge-and-cleanup.sh`.**
 
 ## Purpose
-Lands a feature branch the way every dravr repo lands everything: rebase onto `origin/main`,
+Lands a feature branch the way every Async-IO repository lands everything: rebase onto `origin/main`,
 the local pre-push gate, a push, CI green, then a squash merge that advances the one shared
 `main` ref, followed by cleanup of the branch and its worktree. No pull request.
 
-Shared from `dravr-build-config` (`.build/skills/finish-worktree`), so the same scripts run in
+Shared from `Async-IO/build-config` (`.build/skills/finish-worktree`), so the same scripts run in
 every repo. Nothing in them names a repository: the GitHub repo comes from `origin`, the gate
 from whether the repo carries one, and the worktree layout from `create-worktree`'s rules.
 
@@ -37,8 +37,8 @@ The script refuses a detached HEAD, `main`, and uncommitted changes; fetches and
 onto `origin/main` (stopping on a conflict for you to resolve); runs the gate; pushes with
 `--force-with-lease`; and saves the branch and worktree for Step 4.
 
-The gate is `scripts/ci/pre-push-validate.sh` when the repo has one — dravr-platform's own,
-or a satellite's wrapper around `.build/validation/satellite-pre-push-validate.sh` — and it
+The gate is `scripts/ci/pre-push-validate.sh` when the repo has one — its own, or a
+wrapper around `.build/validation/satellite-pre-push-validate.sh` — and it
 writes the per-commit marker the pre-push hook checks. A repo without one is validated by
 `.build/hooks/pre-push`'s inline gate during the push itself (validate.sh, then fmt and
 clippy on the changed crates); the script says so, and refuses outright when that hook is
@@ -53,10 +53,9 @@ The script prints the exact commands for this repo. Use the first available meth
 3. WebFetch `https://github.com/<owner>/<repo>/actions?query=branch%3A<branch>`.
 
 Wait until every lane is terminal and green. A cancelled run is not a verdict, and neither is
-a lane that did not run: some repos run a reduced suite for some ref names (dravr-platform
-runs the full PostgreSQL suite on `feature/*` and `claude/*`, and on a `fix/*` push only when
-it reaches the server's crates). Where a repo publishes one, read the single per-commit
-verdict instead of the lanes: dravr-platform's is `scripts/ci/ci-verdict.sh <sha>`.
+a lane that did not run: some repos run a reduced suite for some ref names, or skip a
+workflow whose paths a push does not touch. Where a repo publishes one, read the single
+per-commit verdict instead of the lanes.
 
 ### Step 3: If CI fails
 Fix the cause locally, validate the crate you touched, commit, and push again:
@@ -122,10 +121,10 @@ commit until they are terminal; a red one is yours to fix in the same session.
 Step 4 deletes your own branch, but a squash merge never marks a branch merged, so
 every session that lands without cleaning up leaves one behind — and sessions that
 died leave their worktree and `target/` too. Sweep every repo you touched — this one and
-any sibling dravr repo the change reached — read-only first:
+any sibling repository the change reached — read-only first:
 ```bash
-./.claude/skills/finish-worktree/prune-stale-branches.sh . ../dravr-cageux ../dravr-tronc
-./.claude/skills/finish-worktree/prune-stale-branches.sh --apply . ../dravr-cageux ../dravr-tronc
+./.claude/skills/finish-worktree/prune-stale-branches.sh . ../mirroir-skills ../mirroir-relay
+./.claude/skills/finish-worktree/prune-stale-branches.sh --apply . ../mirroir-skills ../mirroir-relay
 ```
 It deletes a branch only when its work is provably on `main` — every commit
 patch-identical there, its whole diff matching one squash commit, or every file it
@@ -143,8 +142,7 @@ without asking.
 `target/debug/incremental` (rebuildable). Parallel agents building one workspace in one
 worktree grew it to 300 GB and filled the disk for every session on the machine — export
 `CARGO_INCREMENTAL=0` for agent builds and run one workspace build at a time. Where the
-repo ships a sweep (dravr-platform: `./scripts/setup/cargo-sweep-nightly.sh status`, against
-its fleet cap), check it before a long build.
+repo ships a sweep of its build directories, check it before a long build.
 
 ## Complete Example Session
 ```bash
@@ -158,7 +156,7 @@ cd /path/to/main/worktree
 The client leg moves onto a stateless client; the host side stays on the official SDK."
 
 # Then watch main (Step 5), and prune the leftovers (Step 6).
-./.claude/skills/finish-worktree/prune-stale-branches.sh --apply . ../dravr-cageux
+./.claude/skills/finish-worktree/prune-stale-branches.sh --apply . ../mirroir-relay
 ```
 
 ## Related Skills

@@ -1,17 +1,22 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
-# ABOUTME: The pre-push gate every dravr-* satellite runs through its scripts/ci/pre-push-validate.sh
+# Copyright (c) 2026 Async-IO.org
+# ABOUTME: The pre-push gate every Rust repository runs through its scripts/ci/pre-push-validate.sh
 # ABOUTME: Architectural validation, fmt, clippy and the workspace tests, then the marker hooks/pre-push reads
 #
-# A satellite's scripts/ci/pre-push-validate.sh is a thin wrapper: it cds to its
-# repo root, sets SATELLITE_FEATURES and execs this script. hooks/pre-push sees that
+# A repo's scripts/ci/pre-push-validate.sh is a thin wrapper: it cds to its repo
+# root, sets SATELLITE_FEATURES (and SATELLITE_CARGO_DIR when its Cargo workspace is
+# not at the root) and execs this script. hooks/pre-push sees that
 # wrapper, stops running its inline clippy gate, and admits a push only when the
 # marker this script writes names HEAD and is under 15 minutes old.
 #
 # Input (environment):
 #   SATELLITE_FEATURES  cargo feature arguments for clippy and the tests, split on
 #                       spaces (e.g. "--features all-channels"). Default: --all-features.
+#   SATELLITE_CARGO_DIR the Cargo workspace, relative to PROJECT_ROOT (e.g. runner).
+#                       Default: the repository root. fmt, clippy and the tests run
+#                       there, where its rust-toolchain.toml selects the pinned cargo;
+#                       validate.sh reads it for the Rust scans and the toolchain copy.
 #   PROJECT_ROOT        the repository to validate. Default: the toplevel of the
 #                       current directory's git repository.
 #
@@ -38,8 +43,21 @@ fail() {
 read -r -a FEATURE_ARGS <<< "${SATELLITE_FEATURES:---all-features}"
 [ "${#FEATURE_ARGS[@]}" -gt 0 ] || fail "SATELLITE_FEATURES holds only whitespace; unset it for --all-features."
 
-echo "Pre-push validation: $PROJECT_ROOT (features: ${FEATURE_ARGS[*]})"
+CARGO_DIR="${SATELLITE_CARGO_DIR:-.}"
+CARGO_DIR="${CARGO_DIR%/}"
+[ -n "$CARGO_DIR" ] || CARGO_DIR="."
+case "$CARGO_DIR" in
+    /*) fail "SATELLITE_CARGO_DIR=$CARGO_DIR must be relative to the repository root." ;;
+esac
+[ -f "$CARGO_DIR/Cargo.toml" ] || fail "SATELLITE_CARGO_DIR=$CARGO_DIR has no Cargo.toml under $PROJECT_ROOT."
+export SATELLITE_CARGO_DIR="$CARGO_DIR"
+
+echo "Pre-push validation: $PROJECT_ROOT (cargo workspace: $CARGO_DIR, features: ${FEATURE_ARGS[*]})"
 echo ""
+
+# The cargo tiers and the version check below run in the workspace, so a
+# rust-toolchain.toml beside its Cargo.toml selects the cargo they use.
+cd "$CARGO_DIR"
 
 # Clippy and the tests deny warnings through Cargo's build.warnings, which cargo
 # before 1.97 ignores without a word, passing every warning. A Homebrew cargo
@@ -58,7 +76,7 @@ export CARGO_BUILD_WARNINGS=deny
 # is the only place it runs locally for a satellite. stdin is closed because an
 # rg handed an empty path list reads stdin and blocks.
 echo "--- Tier 0: architectural validation ---"
-if ! bash "$SCRIPT_DIR/validate.sh" < /dev/null; then
+if ! (cd "$PROJECT_ROOT" && bash "$SCRIPT_DIR/validate.sh" < /dev/null); then
     fail "architectural validation failed."
 fi
 echo ""
@@ -94,5 +112,6 @@ fi
 echo "Tests OK: $PASSED passed"
 echo ""
 
+cd "$PROJECT_ROOT"
 echo "$(date +%s) $(git rev-parse HEAD)" > "$MARKER_FILE"
 echo "All validation passed. Marker: $MARKER_FILE (commit $(git rev-parse --short=12 HEAD), valid 15 minutes)"

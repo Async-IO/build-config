@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: Separates production lines from a file's trailing #[cfg(test)] module for the src/ text scans
 # ABOUTME: Filter mode drops `path:line:` matches inside the test module; --check enforces the layout the filter assumes
 #

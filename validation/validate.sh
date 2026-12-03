@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
-# ABOUTME: Universal architectural validation for all dravr-* Rust projects
-# ABOUTME: The dravr-wide rules are written here; validation-patterns.local.toml holds a repo's own switches
+# Copyright (c) 2026 Async-IO.org
+# ABOUTME: Universal architectural validation for the Async-IO Rust projects
+# ABOUTME: The shared rules are written here; validation-patterns.local.toml holds a repo's own switches
 
 set -e
 
@@ -15,6 +15,22 @@ NC='\033[0m'
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 PROJECT_ROOT="${PROJECT_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 LOCAL_PATTERNS_FILE="$PROJECT_ROOT/validation-patterns.local.toml"
+
+# The Cargo workspace, relative to PROJECT_ROOT: the repository root unless
+# SATELLITE_CARGO_DIR names a subdirectory (a repo whose Rust lives in runner/, beside
+# code in other languages). The Rust scans (src/, crates/, tests/) and the
+# rust-toolchain.toml copy are read there; everything that belongs to the repository
+# (.github/, Dockerfiles, registre.toml, validation-patterns.local.toml, the
+# ignored-tests allowlist, every Cargo.toml's rust-version) stays at PROJECT_ROOT.
+CARGO_DIR="${SATELLITE_CARGO_DIR:-.}"
+CARGO_DIR="${CARGO_DIR%/}"
+[ -n "$CARGO_DIR" ] || CARGO_DIR="."
+RUST_ROOT="$PROJECT_ROOT/$CARGO_DIR"
+[ "$CARGO_DIR" = "." ] && RUST_ROOT="$PROJECT_ROOT"
+if [ ! -d "$RUST_ROOT" ]; then
+    echo -e "${RED}❌ SATELLITE_CARGO_DIR=$CARGO_DIR is not a directory under $PROJECT_ROOT — nothing was checked${NC}"
+    exit 1
+fi
 
 VALIDATION_FAILED=false
 
@@ -51,11 +67,11 @@ warn_validation() {
 # layout --check flags (MISREAD_FILES, below) is kept whole, unfiltered, so a layout the
 # filter would misread can only add matches, never hide production code.
 #
-# Each step's exit status is checked on its own (carnet#941): a scan that pipes rg into
+# Each step's exit status is checked on its own: a scan that pipes rg into
 # the filter and counts lines reads a crashed filter as a clean tree. An rg that could
 # not search, or a filter that could not run, fails the validation and returns 1, and
 # the caller then reports no verdict for that scan. So does a split by layout that
-# could not run (carnet#927): an awk that died there left the filter nothing to read,
+# could not run: an awk that died there left the filter nothing to read,
 # and the scan counted zero.
 TEST_MODULE_LINES="$SCRIPT_DIR/test-module-lines.sh"
 prod_src_matches() {
@@ -86,7 +102,7 @@ prod_src_matches() {
 # drop_lines <file> <pattern>: removes, in place, every line of <file> matching <pattern>.
 # It is how a scan exempts a line, and it returns 1 when rg could not run: rg -v exits 1
 # when it drops every line, which is a clean result, and above 1 when it searched nothing.
-# A `{ rg -v … || true; }` read that crash as "every line exempted" (carnet#927).
+# A `{ rg -v … || true; }` read that crash as "every line exempted".
 drop_lines() {
     local rc=0
     rg -v "$2" "$1" >"$1.kept" 2>"$1.err" < /dev/null || rc=$?
@@ -108,7 +124,7 @@ count_lines() {
 # when nothing matches, which is a clean result, and above 1 when it could not search:
 # that fails the validation, prints rg's error and returns 1, and the caller then reports
 # no verdict for <scan>. A `rg … 2>/dev/null | awk` read that crash as zero findings, and
-# the scan printed a pass (carnet#1093).
+# the scan printed a pass.
 rg_capture() {
     local scan="$1" out="$2" rc=0
     shift 2
@@ -129,19 +145,19 @@ sum_counts() {
 # Determine scan paths
 SRC_PATHS=""
 TEST_PATHS=""
-if [ -d "$PROJECT_ROOT/crates" ]; then
-    SRC_PATHS="$PROJECT_ROOT/crates/*/src/"
+if [ -d "$RUST_ROOT/crates" ]; then
+    SRC_PATHS="$RUST_ROOT/crates/*/src/"
     # Only when some crate has one: an unmatched glob reaches rg as a literal path, and
     # rg then exits 2, which the test scans below now read as a search that failed.
-    if compgen -G "$PROJECT_ROOT/crates/*/tests/" > /dev/null; then
-        TEST_PATHS="$PROJECT_ROOT/crates/*/tests/"
+    if compgen -G "$RUST_ROOT/crates/*/tests/" > /dev/null; then
+        TEST_PATHS="$RUST_ROOT/crates/*/tests/"
     fi
 fi
-if [ -d "$PROJECT_ROOT/src" ]; then
-    SRC_PATHS="$SRC_PATHS $PROJECT_ROOT/src/"
+if [ -d "$RUST_ROOT/src" ]; then
+    SRC_PATHS="$SRC_PATHS $RUST_ROOT/src/"
 fi
-if [ -d "$PROJECT_ROOT/tests" ]; then
-    TEST_PATHS="$TEST_PATHS $PROJECT_ROOT/tests/"
+if [ -d "$RUST_ROOT/tests" ]; then
+    TEST_PATHS="$TEST_PATHS $RUST_ROOT/tests/"
 fi
 
 # Verify we have something to scan
@@ -150,8 +166,9 @@ if [ -z "$SRC_PATHS" ]; then
     exit 0
 fi
 
-echo -e "${BLUE}==== Dravr Architectural Validation ====${NC}"
+echo -e "${BLUE}==== Architectural Validation ====${NC}"
 echo "Project: $PROJECT_ROOT"
+[ "$CARGO_DIR" = "." ] || echo "Cargo workspace: $CARGO_DIR"
 echo "Sources: $SRC_PATHS"
 
 cd "$PROJECT_ROOT"
@@ -192,7 +209,7 @@ fi
 # Placeholder detection
 # ============================================================================
 echo -e "${BLUE}Checking for placeholder implementations...${NC}"
-# Every rule lives in this file (carnet#942): a separate patterns file that nothing read
+# Every rule lives in this file: a separate patterns file that nothing read
 # had drifted from these lists. The phrases are matched case-insensitively, except the
 # two sentence openings that ordinary prose writes in lower case ("a second
 # implementation would mean…", "callers should implement the trait"). A bare
@@ -359,9 +376,9 @@ fi
 
 # -o prints each whole attribute, after its path and line: matching only `#[allow(`
 # printed that prefix alone, so no lint name ever reached the allowlist and the scan
-# could not fail (carnet#1093). -U lets one match span the lines of an attribute that
+# could not fail. -U lets one match span the lines of an attribute that
 # rustfmt wrapped, which rg prints one prefixed line each; they are joined back into one
-# line per attribute, or a wrapped allow read as no allow at all (carnet#1094).
+# line per attribute, or a wrapped allow read as no allow at all.
 # shellcheck disable=SC2086
 if rg_capture "clippy allow" "$SCAN_TMP/clippy-allows.raw" "#\[allow\([^)]*\)\]" $SRC_PATHS -g "!*/bin/*" -U -o -n --with-filename; then
     awk '{
@@ -588,15 +605,14 @@ if [ -d "$PROJECT_ROOT/.github/workflows" ]; then
 fi
 
 # ============================================================================
-# Rust toolchain pin (carnet#1124)
+# Rust toolchain pin
 # ============================================================================
-# The fleet builds with one Rust: the channel in cargo/rust-toolchain.toml beside this
-# script. Every copy a repo carries must name it — its rust-toolchain.toml, each
-# dtolnay/rust-toolchain ref and toolchain: input under .github/ (actions included: the
-# 1.96 bump missed a composite action's own pin), each Dockerfile's FROM rust: tag —
-# and no Cargo rust-version may ask for a newer one. A bump that misses a repo, or a
-# site in one, fails here instead of drifting: dravr-browser sat on 1.98.1 and dravr-owl
-# on 1.96.0 after the 1.99.1 bump.
+# Every Async-IO Rust repository builds with one Rust: the channel in
+# cargo/rust-toolchain.toml beside this script. Every copy a repo carries must name it —
+# its rust-toolchain.toml, each dtolnay/rust-toolchain ref and toolchain: input under
+# .github/ (composite actions included), each Dockerfile's FROM rust: tag — and no Cargo
+# rust-version may ask for a newer one. A bump that misses a repo, or a site in one,
+# fails here instead of drifting.
 echo -e "${BLUE}Checking the Rust toolchain pin...${NC}"
 RUST_PIN_FILE="$SCRIPT_DIR/../cargo/rust-toolchain.toml"
 toolchain_channel() {
@@ -613,20 +629,24 @@ version_gt() {
 RUST_PIN=""
 [ -f "$RUST_PIN_FILE" ] && RUST_PIN=$(toolchain_channel "$RUST_PIN_FILE")
 if ! printf '%s\n' "$RUST_PIN" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-    fail_validation "cannot read the fleet Rust pin from $RUST_PIN_FILE — the toolchain pin was not checked"
+    fail_validation "cannot read the shared Rust pin from $RUST_PIN_FILE — the toolchain pin was not checked"
 else
     RUST_PIN_MINOR=${RUST_PIN%.*}
     PIN_DRIFT="$SCAN_TMP/pin-drift"
     : > "$PIN_DRIFT"
     PIN_CHECKED=true
 
-    if [ -f rust-toolchain.toml ]; then
-        REPO_CHANNEL=$(toolchain_channel rust-toolchain.toml)
-        [ "$REPO_CHANNEL" = "$RUST_PIN" ] || echo "rust-toolchain.toml: channel = \"${REPO_CHANNEL:-<none>}\"" >> "$PIN_DRIFT"
-    elif [ -f rust-toolchain ]; then
-        echo "rust-toolchain: the legacy file name — replace it with a copy of .build/cargo/rust-toolchain.toml" >> "$PIN_DRIFT"
+    # rustup reads the file from the directory cargo runs in, so the copy sits beside
+    # the workspace's Cargo.toml.
+    TOOLCHAIN_FILE="rust-toolchain.toml"
+    [ "$CARGO_DIR" = "." ] || TOOLCHAIN_FILE="$CARGO_DIR/rust-toolchain.toml"
+    if [ -f "$TOOLCHAIN_FILE" ]; then
+        REPO_CHANNEL=$(toolchain_channel "$TOOLCHAIN_FILE")
+        [ "$REPO_CHANNEL" = "$RUST_PIN" ] || echo "$TOOLCHAIN_FILE: channel = \"${REPO_CHANNEL:-<none>}\"" >> "$PIN_DRIFT"
+    elif [ -f "${TOOLCHAIN_FILE%.toml}" ]; then
+        echo "${TOOLCHAIN_FILE%.toml}: the legacy file name — replace it with a copy of .build/cargo/rust-toolchain.toml" >> "$PIN_DRIFT"
     else
-        echo "rust-toolchain.toml: missing — copy .build/cargo/rust-toolchain.toml" >> "$PIN_DRIFT"
+        echo "$TOOLCHAIN_FILE: missing — copy .build/cargo/rust-toolchain.toml" >> "$PIN_DRIFT"
     fi
 
     if [ -d .github ]; then
@@ -756,7 +776,7 @@ else
 
     PIN_DRIFT_COUNT=$(count_lines "$PIN_DRIFT")
     if [ "$PIN_DRIFT_COUNT" -gt 0 ]; then
-        fail_validation "Found $PIN_DRIFT_COUNT Rust toolchain pin(s) that are not the fleet pin $RUST_PIN (.build/cargo/rust-toolchain.toml)"
+        fail_validation "Found $PIN_DRIFT_COUNT Rust toolchain pin(s) that are not the shared pin $RUST_PIN (.build/cargo/rust-toolchain.toml)"
         sed 's/^/   /' "$PIN_DRIFT"
     elif [ "$PIN_CHECKED" = true ]; then
         pass_validation "Rust toolchain pinned to $RUST_PIN everywhere"
@@ -837,8 +857,10 @@ REGISTRE_DECLARES_SCOPE=false
 grep -qE '^[[:space:]]*scan_dirs[[:space:]]*=' "$PROJECT_ROOT/registre.toml" 2>/dev/null \
     && REGISTRE_DECLARES_SCOPE=true
 if [ "$REGISTRE_DECLARES_SCOPE" = false ]; then
-    [ -d "$PROJECT_ROOT/crates" ] && LIMITATION_SCAN_DIRS="$LIMITATION_SCAN_DIRS crates"
-    [ -d "$PROJECT_ROOT/src" ] && LIMITATION_SCAN_DIRS="$LIMITATION_SCAN_DIRS src"
+    CARGO_PREFIX=""
+    [ "$CARGO_DIR" = "." ] || CARGO_PREFIX="$CARGO_DIR/"
+    [ -d "$RUST_ROOT/crates" ] && LIMITATION_SCAN_DIRS="$LIMITATION_SCAN_DIRS ${CARGO_PREFIX}crates"
+    [ -d "$RUST_ROOT/src" ] && LIMITATION_SCAN_DIRS="$LIMITATION_SCAN_DIRS ${CARGO_PREFIX}src"
 fi
 if [ ! -x "$LIMITATION_GATES" ]; then
     warn_validation "llm-registre not checked out — run: git submodule update --init --recursive"

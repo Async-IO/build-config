@@ -1,5 +1,5 @@
-# The fleet's Rust toolchain: the one pin every dravr-* Rust repo builds with.
-# Source: dravr-build-config/cargo/rust-toolchain.toml
+# The Async-IO Rust toolchain: the one pin every Async-IO Rust repository builds with.
+# Source: Async-IO/build-config cargo/rust-toolchain.toml
 #
 # Each repo keeps a real rust-toolchain.toml (rustup reads it before any submodule is
 # checked out, so a symlink here would dangle in a fresh clone). validation/validate.sh

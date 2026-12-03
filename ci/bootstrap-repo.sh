@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
-# ABOUTME: Self-healing bootstrap every dravr-* repo runs at Claude Code session start
+# Copyright (c) 2026 Async-IO.org
+# ABOUTME: Self-healing bootstrap every Async-IO repository runs at Claude Code session start
 # ABOUTME: Teaches git to auto-sync .build, repairs a stale submodule, syncs .savoir, links shared skills
 #
 # Why this exists: git does NOT update a submodule when you pull the superproject
@@ -40,7 +40,7 @@ warned() { WARNED="${WARNED}   ${1}"$'\n'; }
 #   fetch.recurseSubmodules  a moved gitlink fetches the commit it now points at
 #   push.recurseSubmodules   refuse to push a gitlink whose .build commit is not
 #                            on the remote — the "I bumped .build but forgot to
-#                            push dravr-build-config" mistake, caught at push time.
+#                            push Async-IO/build-config" mistake, caught at push time.
 #
 # push.recurseSubmodules is set explicitly because submodule.recurse alone would
 # make push behave as "on-demand" and silently push .build for you; "check" is the
@@ -126,7 +126,7 @@ fi
 # 2b. Private agent knowledge (.savoir/), for the repos that opted in
 # ============================================================================
 # A repo whose .gitignore lists .savoir/ keeps its rules, skills and subagents in
-# the private dravr-savoir, cloned there. Synced before the skills step below,
+# the private Async-IO/savoir, cloned there. Synced before the skills step below,
 # because that step reads .claude/skills, which in those repos points into it.
 SAVOIR_OUT=""
 if [ -f "$REPO_ROOT/.build/ci/savoir.sh" ]; then
@@ -208,10 +208,10 @@ done
 # 5. Report
 # ============================================================================
 if [ -n "$WARNED" ]; then
-    printf '⚠️  dravr bootstrap needs attention:\n%s' "$WARNED"
+    printf '⚠️  bootstrap needs attention:\n%s' "$WARNED"
 fi
 if [ -n "$FIXED" ]; then
-    printf '🔧 dravr bootstrap repaired:\n%s' "$FIXED"
+    printf '🔧 bootstrap repaired:\n%s' "$FIXED"
 fi
 if [ -z "$WARNED" ] && [ -z "$FIXED" ]; then
     echo "✅ .build in sync, hooks armed, skills resolve"

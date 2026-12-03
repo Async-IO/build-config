@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
-# ABOUTME: Commit message format validation
-# ABOUTME: Enforces a <=72-char subject, a blank line 2, and no AI identity or attribution
+# Copyright (c) 2026 Async-IO.org
+# ABOUTME: Commit message format validation: a conventional <=100-char subject, a blank line 2
+# ABOUTME: and at most 2 non-blank lines, and no AI identity or attribution
 
 # Maximum length of the subject line.
 #
@@ -11,7 +11,16 @@
 # blank line 2, `git log --oneline`, `%s` in tooling and the GitHub commit list
 # still render the whole message as one unreadable subject. Both rules below
 # are required; either alone is a no-op for readability.
-MAX_SUBJECT=72
+MAX_SUBJECT=100
+
+# A message is a subject and at most one line of detail below the blank line:
+# the rationale for a change belongs in the code, its tests and the register,
+# not in a commit body nobody reads again.
+MAX_LINES=2
+
+# The subject is a conventional commit: type(scope): description. A scope may
+# name several areas joined by |, and a ! before the colon marks a breaking change.
+CONVENTIONAL_RE='^(feat|fix|docs|style|refactor|test|chore|perf|ci|build|revert)(\(.+\))?!?: .+'
 
 MSG_FILE="$1"
 
@@ -54,9 +63,13 @@ for ROLE in author:GIT_AUTHOR_IDENT committer:GIT_COMMITTER_IDENT; do
     fi
 done
 
-# Drop git's template comments and any trailing blank lines before counting.
-BODY=$(grep -v '^#' "$MSG_FILE" | sed -e :a -e '/^\n*$/{$d;N;};/\n$/ba')
+# The message is what sits above git's scissors line: the diff `git commit -v`
+# appends below it is never committed. Drop git's template comments and any
+# trailing blank lines before counting.
+MESSAGE=$(sed -n '/------------------------ >8 ------------------------$/q;p' "$MSG_FILE")
+BODY=$(printf '%s\n' "$MESSAGE" | grep -v '^#' | sed -e :a -e '/^\n*$/{$d;N;};/\n$/ba')
 LINE_COUNT=$(printf '%s\n' "$BODY" | wc -l | tr -d ' ')
+TEXT_LINES=$(printf '%s\n' "$BODY" | grep -c '[^[:space:]]')
 SUBJECT=$(printf '%s\n' "$BODY" | sed -n '1p')
 SECOND=$(printf '%s\n' "$BODY" | sed -n '2p')
 SUBJECT_LEN=${#SUBJECT}
@@ -64,15 +77,15 @@ SUBJECT_LEN=${#SUBJECT}
 usage() {
     echo ""
     echo "✅ Correct format:"
-    echo "   Line 1: Brief summary (<=$MAX_SUBJECT chars)"
+    echo "   Line 1: type(scope): summary (<=$MAX_SUBJECT chars)"
+    echo "           type is feat, fix, docs, style, refactor, test, chore, perf, ci, build or revert"
     echo "   Line 2: BLANK"
-    echo "   Line 3+: Optional detail — put the rationale HERE. No length limit."
+    echo "   Line 3: Optional — one line of detail, the last line of the message."
     echo ""
     echo "Example:"
-    echo "   fix(mcp): enforce the Origin allowlist on POST /mcp"
+    echo "   fix(serve): enforce the Origin allowlist on POST /mcp"
     echo ""
-    echo "   tronc has carried the allowlist and its 403 since the engine"
-    echo "   extraction, but build_mcp_server never called with_allowed_origins."
+    echo "   The listener carried the allowlist but the router never applied it."
 }
 
 # Subject length — the rule that keeps `git log --oneline` scannable.
@@ -104,8 +117,7 @@ fi
 # No AI attribution in the message. Only what sits above git's scissors line is
 # the message: the diff `git commit -v` appends below it is never committed, and a
 # diff of this very hook would otherwise refuse its own commit.
-ATTRIBUTION=$(sed -n '/------------------------ >8 ------------------------$/q;p' "$MSG_FILE" |
-    grep -niE "$AI_MESSAGE_RE" || true)
+ATTRIBUTION=$(printf '%s\n' "$MESSAGE" | grep -niE "$AI_MESSAGE_RE" || true)
 if [ -n "$ATTRIBUTION" ]; then
     echo "❌ ERROR: AI attribution is not allowed in commit messages"
     echo ""
@@ -114,6 +126,26 @@ if [ -n "$ATTRIBUTION" ]; then
     echo "Delete the line(s) above and commit again. A commit credits only the human"
     echo "who makes it: no Co-Authored-By for an AI tool, no Claude-Session trailer,"
     echo "no claude.ai/code link, no \"Generated with\" footer, no 🤖."
+    exit 1
+fi
+
+# Conventional commit subject — checked after attribution, so a message that
+# credits an AI tool is told about that first.
+if ! printf '%s\n' "$SUBJECT" | grep -qE "$CONVENTIONAL_RE"; then
+    echo "❌ ERROR: Commit message must use conventional commit format"
+    usage
+    echo ""
+    echo "Your line 1:"
+    echo "   $SUBJECT"
+    exit 1
+fi
+
+# At most MAX_LINES non-blank lines: the subject and one line of detail.
+if [ "$TEXT_LINES" -gt "$MAX_LINES" ]; then
+    echo "❌ ERROR: Commit message too long!"
+    echo ""
+    echo "Found $TEXT_LINES non-blank lines. Maximum allowed: $MAX_LINES."
+    usage
     exit 1
 fi
 

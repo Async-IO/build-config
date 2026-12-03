@@ -1,5 +1,5 @@
-# Dravr shared cargo-deny configuration
-# Source: dravr-build-config/cargo/deny.toml
+# Async-IO shared cargo-deny configuration
+# Source: Async-IO/build-config cargo/deny.toml
 
 [advisories]
 vulnerability = "deny"
@@ -39,4 +39,4 @@ exceptions = []
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-git = ["https://github.com/dravr-ai/*"]
+allow-git = ["https://github.com/Async-IO/*"]

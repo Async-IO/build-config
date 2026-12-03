@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
-# ABOUTME: Shared pre-commit hook for all dravr-* projects
-# ABOUTME: Checks SPDX headers, formatting, and runs lint on staged files
+# Copyright (c) 2026 Async-IO.org
+# ABOUTME: Shared pre-commit hook for the Async-IO repositories
+# ABOUTME: Secrets, submodule rewinds, license and ABOUTME headers, backup files, then the repo's own checks
 
 set -e
 
@@ -25,9 +25,7 @@ fi
 # fails loudly: the submodule silently becomes the old revision, core.hooksPath
 # finds fewer hooks, validate.sh loses its register gates, and every
 # .claude/skills symlink into .build/skills dangles — a dangling skill symlink
-# is not an error, the skill simply stops existing. That is how the carnet
-# skill vanished from eight of nine live sessions on 2026-09-02
-# (dravr-platform 6105b810b rewound it, 5468acc4b put it back).
+# is not an error, the skill simply stops existing.
 #
 # A deliberate rollback stays possible: stage the submodule by itself.
 STAGED_LINKS=$(git diff --cached --raw | grep '^:160000 160000' || true)
@@ -79,45 +77,73 @@ if [ -n "$STAGED_LINKS" ]; then
     done <<< "$STAGED_LINKS"
 fi
 
-# Check SPDX headers on staged Rust files
-STAGED_RS=$(git diff --cached --name-only --diff-filter=ACM | grep '\.rs$' || true)
-if [ -n "$STAGED_RS" ]; then
-    for f in $STAGED_RS; do
-        if ! head -5 "$f" | grep -q "SPDX-License-Identifier:"; then
-            echo "❌ Missing SPDX header: $f"
-            echo "   Add: // SPDX-License-Identifier: MIT OR Apache-2.0"
-            exit 1
-        fi
-    done
+# Source headers, by file type: every staged .swift and .rs file (Package.swift
+# excepted, since swift-tools-version must be its first line) opens with the
+# Async-IO Apache 2.0 license block, its line 2 naming Async-IO.org as copyright
+# holder, and the two lines right after the block's closing " */" each carry an
+# ABOUTME: comment saying what the file does. A repo with neither file type is
+# never touched by these checks.
+STAGED_SRC=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(swift|rs)$' | grep -vE '(^|/)Package\.swift$' || true)
+MISSING_LICENSE=""
+MISSING_ABOUTME=""
+while IFS= read -r f; do
+    [ -n "$f" ] && [ -f "$f" ] || continue
+    if ! sed -n '2p' "$f" | grep -q '^ \* Copyright .*Async-IO\.org'; then
+        MISSING_LICENSE="$MISSING_LICENSE   $f"$'\n'
+        continue
+    fi
+    CLOSE=$(grep -n -m1 '^ \*/$' "$f" | cut -d: -f1)
+    if [ -z "$CLOSE" ] ||
+       ! sed -n "$((CLOSE + 1))p" "$f" | grep -q 'ABOUTME:' ||
+       ! sed -n "$((CLOSE + 2))p" "$f" | grep -q 'ABOUTME:'; then
+        MISSING_ABOUTME="$MISSING_ABOUTME   $f"$'\n'
+    fi
+done <<< "$STAGED_SRC"
+if [ -n "$MISSING_LICENSE" ]; then
+    echo "❌ Missing the Async-IO Apache 2.0 license block:"
+    printf '%s' "$MISSING_LICENSE"
+    echo "   Every Swift and Rust file starts with it (copy it from any file in the repo):"
+    echo "     /*"
+    echo "      * Copyright 2026 Async-IO.org"
+    echo "      *"
+    echo "      * Licensed under the Apache License, Version 2.0 (the \"License\"); ..."
+    echo "      */"
+fi
+if [ -n "$MISSING_ABOUTME" ]; then
+    echo "❌ Missing the two ABOUTME lines right after the license block:"
+    printf '%s' "$MISSING_ABOUTME"
+    echo "     // ABOUTME: Brief description of what this file does."
+    echo "     // ABOUTME: Additional context about the file's purpose."
+fi
+[ -z "$MISSING_LICENSE" ] && [ -z "$MISSING_ABOUTME" ] || exit 1
+
+# Backups and leftovers of an edit (.bak, .orig, .tmp, .swp, old_ and _old. names)
+# are never source: commit the real file or nothing.
+SUSPICIOUS=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(bak|orig|tmp|swp)$|_old\.|old_|\.old\.' || true)
+if [ -n "$SUSPICIOUS" ]; then
+    echo "❌ Refusing to commit what looks like a backup or an old copy:"
+    printf '%s\n' "$SUSPICIOUS" | sed 's/^/   /'
+    echo "   Remove or rename them before committing."
+    exit 1
 fi
 
-# Check frontend lint if frontend files staged
-STAGED_TS=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|tsx)$' | grep -v 'node_modules' || true)
-if [ -n "$STAGED_TS" ]; then
-    if [ -d "frontend" ] && [ -f "frontend/package.json" ]; then
-        echo "🔍 Running frontend lint checks..."
-        # Capture rather than pipe. `bun run lint | tail` makes $? the tail's,
-        # which is always 0, and the success line below used to print with no
-        # test at all — so a real lint failure, and a missing eslint exiting
-        # 127, both reported a green check. Run in a subshell so a failed cd
-        # cannot leave the hook above the repo root. The `|| lint_status=$?`
-        # form matters under `set -e`: a plain assignment from a failing
-        # command substitution aborts the hook right here, with no message
-        # and no commit, before the toolchain-missing branch below can run.
-        lint_status=0
-        lint_output=$(cd frontend && bun run lint 2>&1) || lint_status=$?
-        if [ "$lint_status" -eq 127 ] || printf '%s' "$lint_output" | grep -q 'command not found'; then
-            # The toolchain is absent (a fresh worktree with no bun install).
-            # Say so plainly instead of claiming a pass; CI runs the real lint.
-            printf '%s\n' "$lint_output" | tail -5
-            echo "⚠️  Frontend lint SKIPPED — toolchain missing. Run: (cd frontend && bun install)"
-        elif [ "$lint_status" -ne 0 ]; then
-            printf '%s\n' "$lint_output" | tail -20
-            echo "❌ Frontend lint failed (exit $lint_status)"
-            exit 1
-        else
-            echo "✅ Frontend lint checks passed"
-        fi
+# The repo's own checks, the ones only it knows how to run (a build, a protocol
+# compliance probe): scripts/ci/pre-commit-local.sh, when the repo has one. It runs
+# from the repository root with the staged index in place, and its exit status is
+# the hook's: a non-zero exit refuses the commit. A file that exists but cannot be
+# read refuses it too, rather than skipping checks the repo asked for.
+LOCAL_HOOK="$(git rev-parse --show-toplevel)/scripts/ci/pre-commit-local.sh"
+if [ -e "$LOCAL_HOOK" ] || [ -L "$LOCAL_HOOK" ]; then
+    if [ ! -r "$LOCAL_HOOK" ]; then
+        echo "❌ scripts/ci/pre-commit-local.sh exists but cannot be read, so the repo's own checks did not run."
+        exit 1
+    fi
+    echo "🔍 Running scripts/ci/pre-commit-local.sh..."
+    LOCAL_STATUS=0
+    (cd "$(git rev-parse --show-toplevel)" && bash "$LOCAL_HOOK") || LOCAL_STATUS=$?
+    if [ "$LOCAL_STATUS" -ne 0 ]; then
+        echo "❌ scripts/ci/pre-commit-local.sh failed (exit $LOCAL_STATUS)"
+        exit 1
     fi
 fi
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: Prepares a feature branch for landing: rebases onto origin/main, runs the repo's pre-push gate, pushes
 # ABOUTME: Records the branch and worktree for merge-and-cleanup.sh and prints how to watch this repo's CI
 
@@ -130,7 +130,7 @@ NEXT STEPS
      $RUNS_PAGE
 
    A lane that did not run is not a verdict: some repos run a reduced suite
-   for some ref names (dravr-platform runs only a smoke on fix/*).
+   for some ref names (a smoke suite on fix/*, say).
 
 2. Once every lane is green, land it from the main worktree:
      cd $MAIN_WORKTREE

@@ -1,22 +1,20 @@
 # ABOUTME: Reusable release announcement — one repository_dispatch telling the integrating repo a release exists
-# ABOUTME: Each dravr-* satellite calls it with its own event name; the version always travels without its v prefix
+# ABOUTME: Each releasing repository calls it with its own event name; the version always travels without its v prefix
 #
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 #
-# Seven satellites carried a near-identical copy of this job and three more had their
-# own shape; a fix landed in one copy at a time (only embacle's ran under pipefail and
-# normalised the version). One copy now serves all of them.
+# One copy serves every releasing repository, so a fix (pipefail, the version
+# normalised to no v prefix) lands once.
 #
 # The payload is { version, sha }: the version without its v prefix, the vocabulary
 # of the manifests, and the sha of the commit that tag names. The receiving lane
 # verifies the version against the registry or the tag before acting — this dispatch
 # is a prompt, not an authority.
 #
-# Call it from the satellite's release workflow, never from an `on: release` trigger:
+# Call it from the repository's release workflow, never from an `on: release` trigger:
 # a release created with the default GITHUB_TOKEN starts no workflow run, so such a
-# trigger can never fire. sciotte's notifier logged zero runs across five releases
-# that way while looking perfectly wired.
+# trigger can never fire, while looking perfectly wired.
 
 name: Notify release
 
@@ -24,7 +22,7 @@ on:
   workflow_call:
     inputs:
       event:
-        description: "repository_dispatch event_type the receiving lane listens for, e.g. cageux-released"
+        description: "repository_dispatch event_type the receiving lane listens for, e.g. mirroir-relay-released"
         required: true
         type: string
       version:
@@ -34,9 +32,8 @@ on:
         default: ""
       repository:
         description: "owner/repo that receives the dispatch"
-        required: false
+        required: true
         type: string
-        default: dravr-ai/dravr-platform
     secrets:
       DISPATCH_TOKEN:
         description: "Token allowed to create repository_dispatch events on the receiving repository"
@@ -77,10 +74,10 @@ jobs:
 
       - name: Fire repository_dispatch
         env:
-          # A PAT whose REPOSITORY ACCESS decides reach, not the secret's visibility: the
-          # same org secret reached 1 of 11 repos until its access was widened on
-          # 2026-09-05. On the free plan an org secret also reaches public repos only, so
-          # a private satellite needs a repo-level secret of the same name (carnet#472).
+          # A PAT whose REPOSITORY ACCESS decides reach, not the secret's visibility: an
+          # org secret reaches only the repos its access lists. On the free plan an org
+          # secret also reaches public repos only, so a private repository needs a
+          # repo-level secret of the same name.
           GH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
           TARGET: ${{ inputs.repository }}
           EVENT: ${{ inputs.event }}

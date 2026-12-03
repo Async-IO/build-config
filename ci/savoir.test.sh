@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: Tests savoir.sh, and the bootstrap and create-worktree paths that call it, against local repos
 # ABOUTME: Opt-in, clone, fast-forward, local edits, a failed clone, the attached-sibling fallback and its origin, the lock; no network
 
@@ -66,7 +66,7 @@ export PATH="$TMP/bin:$PATH"
 # The private repo: one consumer's rules and one skill.
 SAV="$TMP/savoir-origin"
 mkdir -p "$SAV/widget/skills/hello"
-printf 'PRIVATE-RULES-LOADED: dravr-savoir/widget\n- rule one\n' > "$SAV/widget/AGENTS.md"
+printf 'PRIVATE-RULES-LOADED: savoir/widget\n- rule one\n' > "$SAV/widget/AGENTS.md"
 printf -- '---\nname: hello\ndescription: says hello\n---\nhello\n' > "$SAV/widget/skills/hello/SKILL.md"
 # The private repo lists the shared .build skills itself, as links that resolve from
 # .savoir/<repo>/skills/ back to the consumer's .build/.
@@ -142,18 +142,18 @@ says "a failed clone is announced" "AGENT KNOWLEDGE ABSENT — clone failed"
 fails "no partial clone is left" test -e "$APP/.savoir"
 
 # ---- the attached sibling of a cloud session is the fallback
-must git clone -q "$SAV" "$WS/dravr-savoir"
+must git clone -q "$SAV" "$WS/savoir"
 # A personal checkout beside the repo may sit on a feature branch: the clone takes main.
-must git -C "$WS/dravr-savoir" checkout -q -b feature/wip
-printf -- '- unreviewed rule\n' >> "$WS/dravr-savoir/widget/AGENTS.md"
-must git -C "$WS/dravr-savoir" commit -qam "wip"
+must git -C "$WS/savoir" checkout -q -b feature/wip
+printf -- '- unreviewed rule\n' >> "$WS/savoir/widget/AGENTS.md"
+must git -C "$WS/savoir" commit -qam "wip"
 run "$APP" env SAVOIR_URL="$TMP/nowhere" bash "$SAVOIR" sync
-says "a failed clone falls back to ../dravr-savoir" "cloned from the attached ../dravr-savoir"
+says "a failed clone falls back to ../savoir" "cloned from the attached ../savoir"
 holds "the rules come from the sibling" test -f "$APP/.savoir/widget/AGENTS.md"
-# carnet#952: origin stays the real repository, the sibling is only a fallback remote.
+# origin stays the real repository, the sibling is only a fallback remote.
 [ "$(git -C "$APP/.savoir" remote get-url origin)" = "$TMP/nowhere" ] && ok "origin is SAVOIR_URL, not the sibling" \
     || bad "origin is $(git -C "$APP/.savoir" remote get-url origin)"
-[ "$(git -C "$APP/.savoir" remote get-url sibling)" = "$WS/widget/../dravr-savoir" ] && ok "the sibling is the remote 'sibling'" \
+[ "$(git -C "$APP/.savoir" remote get-url sibling)" = "$WS/widget/../savoir" ] && ok "the sibling is the remote 'sibling'" \
     || bad "remote sibling is '$(git -C "$APP/.savoir" remote get-url sibling 2>&1)'"
 [ "$(git -C "$APP/.savoir" symbolic-ref --short HEAD)" = main ] && ok "the clone is on main, not the sibling's branch" \
     || bad "the clone is on $(git -C "$APP/.savoir" symbolic-ref --short HEAD)"
@@ -161,23 +161,23 @@ fails "and has none of that branch's work" grep -q "unreviewed rule" "$APP/.savo
 [ "$(git -C "$APP/.savoir" config branch.main.remote)" = origin ] && ok "main pushes to origin" \
     || bad "main's remote is '$(git -C "$APP/.savoir" config branch.main.remote)'"
 run "$APP" env SAVOIR_URL="$TMP/nowhere" bash "$SAVOIR" status
-says "status names an origin that is not dravr-savoir on GitHub" "origin $TMP/nowhere"
+says "status names an origin that is not Async-IO/savoir on GitHub" "origin $TMP/nowhere"
 # origin unreachable: the next sync fast-forwards main from the sibling, and says so.
-must git -C "$WS/dravr-savoir" checkout -q main
-printf -- '- rule four\n' >> "$WS/dravr-savoir/widget/AGENTS.md"
-must git -C "$WS/dravr-savoir" commit -qam "rules v4"
-must git -C "$WS/dravr-savoir" checkout -q feature/wip
+must git -C "$WS/savoir" checkout -q main
+printf -- '- rule four\n' >> "$WS/savoir/widget/AGENTS.md"
+must git -C "$WS/savoir" commit -qam "rules v4"
+must git -C "$WS/savoir" checkout -q feature/wip
 run "$APP" env SAVOIR_URL="$TMP/nowhere" bash "$SAVOIR" sync
-says "an unreachable origin falls back to the sibling's main, named" "fast-forwarded from the attached ../dravr-savoir (sibling/main)"
+says "an unreachable origin falls back to the sibling's main, named" "fast-forwarded from the attached ../savoir (sibling/main)"
 holds "and brings its main" grep -q "rule four" "$APP/.savoir/widget/AGENTS.md"
 fails "never its branch" grep -q "unreviewed rule" "$APP/.savoir/widget/AGENTS.md"
 # A commit made in .savoir/ goes to origin, which refuses it here, never into the sibling.
 printf -- '- my rule\n' >> "$APP/.savoir/widget/AGENTS.md"
 must git -C "$APP/.savoir" commit -qam "my rule"
 fails "a push from .savoir/ does not land in the sibling" git -C "$APP/.savoir" push -q
-[ -z "$(git -C "$WS/dravr-savoir" log --all --format=%s --grep='my rule')" ] && ok "the sibling's history is untouched" \
+[ -z "$(git -C "$WS/savoir" log --all --format=%s --grep='my rule')" ] && ok "the sibling's history is untouched" \
     || bad "the commit reached the sibling"
-rm -rf "$WS/dravr-savoir" "$APP/.savoir"
+rm -rf "$WS/savoir" "$APP/.savoir"
 
 # ---- something else at .savoir is not overwritten
 rm -rf "$APP/.savoir"; mkdir "$APP/.savoir"; echo mine > "$APP/.savoir/notes"
@@ -195,6 +195,22 @@ fails "and clones nothing" test -e "$APP/.savoir"
 touch -t 202001010000 "$LOCK"
 run "$APP" env SAVOIR_LOCK_WAIT=1 bash "$SAVOIR" sync
 says "a stale lock is taken over" "private agent knowledge cloned"
+
+# ---- the consumer's directory in the clone is named after origin's repository
+must git -C "$APP" remote add origin git@github.com:Async-IO/widget.git
+run "$APP" bash "$SAVOIR" status
+lacks "an scp-style origin maps to <repo>/ and finds widget/AGENTS.md" "AGENT KNOWLEDGE ABSENT"
+must git -C "$APP" remote set-url origin https://github.com/jfarcand/widget
+run "$APP" bash "$SAVOIR" sync
+lacks "an https origin without .git maps the same way" "AGENT KNOWLEDGE ABSENT"
+must git -C "$APP" remote set-url origin git@github.com:Async-IO/mirroir-relay.git
+run "$APP" bash "$SAVOIR" status
+says "a repo the clone has no directory for is announced" ".savoir has no mirroir-relay/AGENTS.md"
+says "as an absence the bootstrap relays" "AGENT KNOWLEDGE ABSENT"
+run "$APP" bash "$SAVOIR" sync
+says "a sync says so too" ".savoir has no mirroir-relay/AGENTS.md"
+[ "$ST" = 0 ] && ok "and still exits 0" || bad "a missing repo directory exited $ST"
+must git -C "$APP" remote remove origin
 
 echo "bootstrap-repo.sh"
 

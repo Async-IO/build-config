@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: The one definition of AI attribution, sourced by the commit-msg and pre-push hooks
-# ABOUTME: Names the message lines and the commit identities no dravr-* commit may carry
+# ABOUTME: Names the message lines and the commit identities no Async-IO commit may carry
 
 # Not a hook. Git runs only files named after a hook, so this file is inert in
 # core.hooksPath and exists to be sourced. Both hooks read their rules from here,
@@ -38,7 +38,7 @@ ai_identity_is_ai() {
 # How to make a commit carry a human identity, printed by both hooks.
 ai_identity_fix_hint() {
     cat <<'EOF'
-   A dravr-* commit is authored and committed by the human who makes it. Set yours:
+   An Async-IO commit is authored and committed by the human who makes it. Set yours:
      git config user.name "Your Name"
      git config user.email "you@example.com"
    An --author= flag and GIT_AUTHOR_* / GIT_COMMITTER_* environment variables override

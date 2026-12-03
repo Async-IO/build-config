@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: Squash-merges a CI-green feature branch onto main, pushes, then cleans up the branch and worktree
 # ABOUTME: Refuses to touch anything it cannot land safely; cleanup runs only once the work is on origin/main
 

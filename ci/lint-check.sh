@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: Verifies repo's [lints] section is a superset of the baseline
 # ABOUTME: Run in CI to prevent lint config drift
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
-# ABOUTME: Install or update dravr-build-config in a dravr-* repo
+# Copyright (c) 2026 Async-IO.org
+# ABOUTME: Install or update Async-IO/build-config in an Async-IO repository
 # ABOUTME: Sets up submodule, hooks, and symlinks
 
 set -e
@@ -10,11 +10,11 @@ REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 BUILD_DIR="$REPO_ROOT/.build"
 
 if [ -d "$BUILD_DIR" ]; then
-    echo "📦 Updating dravr-build-config..."
+    echo "📦 Updating Async-IO/build-config..."
     git submodule update --remote .build
 else
-    echo "📦 Installing dravr-build-config..."
-    git submodule add https://github.com/dravr-ai/dravr-build-config .build
+    echo "📦 Installing Async-IO/build-config..."
+    git submodule add https://github.com/Async-IO/build-config .build
 fi
 
 # Hooks path, submodule auto-sync config, and shared skills all live in the
@@ -37,5 +37,5 @@ if [ -f "$REPO_ROOT/Cargo.toml" ]; then
 fi
 
 echo ""
-echo "✅ dravr-build-config installed at .build/"
+echo "✅ Async-IO/build-config installed at .build/"
 echo "   Run: .build/validation/validate.sh to validate your project"

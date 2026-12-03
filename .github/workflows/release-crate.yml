@@ -1,15 +1,13 @@
-# ABOUTME: Reusable release for a dravr-* Rust workspace — lockstep bump, one atomic push of main and the tag
+# ABOUTME: Reusable release for an Async-IO Rust workspace — lockstep bump, one atomic push of main and the tag
 # ABOUTME: Then the GitHub release and, when asked, crates.io in dependency order; each repo's release.yml calls it
 #
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 #
-# Thirteen repos carried their own copy of this job and a fix landed in one copy at a
-# time. The one that mattered: `git push origin main --tags` is not atomic, so when
-# main was rejected (someone pushed during the release) the tag still went up and
-# named a commit main never had — an orphaned tag that resolves and builds
-# (run 34047973058, 2026-09-06). photograveur fixed it by pushing the branch before
-# the tag; the twelve others kept the old line. Here the branch and the tag travel
+# One copy serves every repository, so a fix lands once. The one that matters most:
+# `git push origin main --tags` is not atomic, so when main is rejected (someone
+# pushed during the release) the tag still goes up and names a commit main never
+# had — an orphaned tag that resolves and builds. Here the branch and the tag travel
 # in one `git push --atomic`, so both land or neither does.
 #
 # A caller passes only what really differs between repos:
@@ -17,15 +15,14 @@
 #   publish           crates to publish to crates.io, in dependency order
 #   check             a command the bumped tree must pass before it is committed
 #   ci_workflow       refuse to release while main's latest run of this CI is not green
-#   private_git_deps  resolve private dravr-ai git dependencies with RELEASE_PAT
+#   private_git_deps  resolve private Async-IO git dependencies with RELEASE_PAT
 #   tag               republish an existing tag to crates.io without bumping anything
 #
 # The caller grants the token: `contents: write` for the push and the release, plus
 # `actions: read` when it sets ci_workflow. Nothing here widens those permissions.
 #
-# Callers reference this file at @main, the way consumers call dravr-tronc's
-# consumer-bump.yml: a fix here reaches every release without a pin to move in
-# thirteen repos, and main is what this repo's own CI (test.yml) lints.
+# Callers reference this file at @main: a fix here reaches every release without a
+# pin to move in each repository, and main is what this repo's own CI (test.yml) lints.
 
 name: Release crate
 
@@ -63,7 +60,7 @@ on:
         type: string
         default: ""
       private_git_deps:
-        description: "Resolve private dravr-ai git dependencies with RELEASE_PAT while updating the lockfile"
+        description: "Resolve private Async-IO git dependencies with RELEASE_PAT while updating the lockfile"
         required: false
         type: boolean
         default: false
@@ -77,7 +74,7 @@ on:
         description: "crates.io token; required when publish is set"
         required: false
       RELEASE_PAT:
-        description: "Read token for private dravr-ai git dependencies; required when private_git_deps is true"
+        description: "Read token for private Async-IO git dependencies; required when private_git_deps is true"
         required: false
     outputs:
       version:
@@ -139,7 +136,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Reach private dravr-ai git dependencies
+      - name: Reach private Async-IO git dependencies
         if: inputs.private_git_deps
         env:
           RELEASE_PAT: ${{ secrets.RELEASE_PAT }}
@@ -151,7 +148,7 @@ jobs:
           fi
           # Cargo clones git dependencies while it resolves the lockfile, and the
           # default GITHUB_TOKEN cannot read another private repo.
-          git config --global url."https://x-access-token:${RELEASE_PAT}@github.com/dravr-ai/".insteadOf "https://github.com/dravr-ai/"
+          git config --global url."https://x-access-token:${RELEASE_PAT}@github.com/Async-IO/".insteadOf "https://github.com/Async-IO/"
 
       - uses: taiki-e/install-action@v2
         if: inputs.publish != ''
@@ -170,9 +167,9 @@ jobs:
           # Each crate published to crates.io, against its latest published version: a
           # removed item, a changed signature or a new required field is a major change,
           # and shipping one as a minor or a patch breaks every consumer whose
-          # requirement admits it (tronc 1.5.0 went out that way and was yanked).
+          # requirement admits it, and the only remedy is a yank.
           for c in ${CRATES}; do
-            STATUS=$(curl -s -o /dev/null -w '%{http_code}' -A "dravr-release (github.com/dravr-ai)" \
+            STATUS=$(curl -s -o /dev/null -w '%{http_code}' -A "async-io-release (github.com/${GITHUB_REPOSITORY})" \
                        "https://crates.io/api/v1/crates/${c}")
             case "${STATUS}" in
               200) cargo semver-checks check-release -p "${c}" --release-type "${BUMP}" ;;
@@ -430,7 +427,7 @@ jobs:
             exit 1
           fi
           # crates.io answers a request without a User-Agent with 403.
-          UA="dravr-release (github.com/${GITHUB_REPOSITORY})"
+          UA="async-io-release (github.com/${GITHUB_REPOSITORY})"
           for crate in ${CRATES}; do
             # A re-run skips what already landed; every other publish failure fails the job.
             if curl -fs -o /dev/null -A "${UA}" "https://crates.io/api/v1/crates/${crate}/${VERSION}"; then

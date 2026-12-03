@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: Lists the local branches other sessions left behind and deletes only those whose work is provably on main
 # ABOUTME: Read-only by default; --apply deletes the proven-merged ones and never touches a branch checked out in a worktree
 

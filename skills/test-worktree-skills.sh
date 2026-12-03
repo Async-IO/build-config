@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: Tests the shared worktree skills end to end in a throwaway consumer of a throwaway .build
 # ABOUTME: Real worktrees, hooks, a .build bump and a bare origin; the repo's gate is a stub; no network
 
@@ -215,7 +215,7 @@ NOGATE="$WS/legacy_name-feature-nogate"
 check "creates feature/nogate" 0
 
 # ===================================================================
-# The facts the scripts, the status line and dravr-platform's bin/worktrees.sh
+# The facts the scripts, the status line and a repo's own worktree tooling
 # read. `--show-toplevel` means the FEATURE tree in create/finish-worktree and
 # MAIN in merge-and-cleanup; a helper that blurred the two would let a cleanup
 # run from a feature tree remove the wrong one, so each is read from both.
@@ -296,14 +296,14 @@ says "rebases onto the moved origin/main" "Rebasing onto origin/main"
 says "runs the repo's gate" "Running the pre-push gate (scripts/ci/pre-push-validate.sh)"
 says "names this repo's runs, read from origin" "gh run list --repo acme/widget --branch feature/alpha"
 says "links this repo's Actions page" "https://github.com/acme/widget/actions?query=branch%3Afeature/alpha"
-lacks "links no other repository" "github.com/dravr-ai"
+lacks "links no other repository" "github.com/Async-IO"
 is "pushed exactly the rebased HEAD" "$(git -C "$ALPHA" rev-parse HEAD)" "$(remote_sha feature/alpha)"
 is "the hand-off in the main worktree names branch and worktree" "feature/alpha|$ALPHA" "$(cat "$HANDOFF" 2>/dev/null)"
 ORIGIN_MAIN=$(remote_sha main)
 
 # ===================================================================
 echo "merge-and-cleanup: refusals"
-must git -C "$ALPHA" commit -q --allow-empty -m "wip: not pushed"
+must git -C "$ALPHA" commit -q --allow-empty -m "chore: wip not pushed"
 run "$APP" "$MERGE" -m "feat: land alpha"
 check "refuses a local branch ahead of what CI saw" 1
 says "and says so" "differs from"
@@ -462,7 +462,7 @@ check "lands a branch named on the command line" 0
 says "reports the landing" "is on main; branch and worktree cleaned up."
 says "points at this repo's main runs" "gh run list --repo acme/widget --branch main --limit 15"
 says "and its Actions page" "https://github.com/acme/widget/actions?query=branch%3Amain"
-lacks "links no other repository" "github.com/dravr-ai"
+lacks "links no other repository" "github.com/Async-IO"
 is "origin/main is the squash" "$(git -C "$APP" rev-parse HEAD)" "$(remote_sha main)"
 is "one commit on top of the old origin/main" "$ORIGIN_MAIN" "$(git -C "$APP" rev-parse HEAD~1)"
 is "with the human's name" "Ada Human" "$(git -C "$APP" log -1 --format=%an)"

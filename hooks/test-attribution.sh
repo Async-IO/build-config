@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: Tests the AI-attribution guards in commit-msg and pre-push by making them fire
 # ABOUTME: Real commits, merges and pushes against a throwaway bare remote; no network
 

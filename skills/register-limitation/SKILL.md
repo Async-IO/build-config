@@ -29,7 +29,7 @@ it costs a permanent entry someone has to close later.
 ## Where issues go
 
 **Read `registre.toml` at the repo root — its `tracker` key names this repo's register.** Never
-assume; registers are per project. For the `dravr-*` family that is `dravr-ai/dravr-carnet`.
+assume; registers are per project. For mirroir-mcp that is `jfarcand/mirroir-carnet`.
 
 ```bash
 grep tracker registre.toml
@@ -38,7 +38,7 @@ grep tracker registre.toml
 | | |
 |---|---|
 | Tracker | whatever `registre.toml` says |
-| Labels | `limitation` + this repo's name (e.g. `dravr-canot`) |
+| Labels | `limitation` + this repo's name (e.g. `mirroir-relay`) |
 | Title | `[<project>] <short statement of the gap>` — always project-prefixed |
 
 **Never file on the code repo itself.** Most are PUBLIC, and a limitation issue states precisely
@@ -70,9 +70,9 @@ held.
 On the comment line that names the limited item:
 
 ```rust
-/// LIMITATION(registre#42): `ChannelDescriptor::max_message_length` is not threaded through
-/// `PlatformCommandContext`, so this is the cross-channel floor, not the per-channel value.
-const PLAN_TEXT_BUDGET: usize = 2_000;
+/// LIMITATION(registre#42): `Target::max_payload` is not threaded through `RunContext`,
+/// so this is the floor every target accepts, not the per-target value.
+const STEP_PAYLOAD_BUDGET: usize = 2_000;
 ```
 
 Rules that make a marker valid rather than decorative:
@@ -112,14 +112,12 @@ cannot silently become forever. Keep values free of `": "` and `" #"`.
 .build/vendor/llm-registre/limitation-gates.sh --verify-tracker  # online: needs gh with read access to the tracker
 ```
 
-Expect every gate green. In dravr-platform, `scripts/ci/architectural-validation.sh` runs the
-same gates plus a repo-specific phantom-capability check.
+Expect every gate green.
 
 The offline gates check the marker's *shape* only. `--verify-tracker` (gate 6) also checks the
 other half of the pair: every marker in scope must name an issue that exists on the tracker, is
 open, and carries the `limitation` label. It reads the tracker over GitHub REST, so pre-push does
-not run it; a repo that holds a tracker read token runs it on a schedule (dravr-platform:
-`Monitor: Limitation Register Reconciliation`, weekly), and you can run it by hand with your own
+not run it; a repo that holds a tracker read token runs it on a schedule, and you can run it by hand with your own
 `gh` login before you push.
 
 ## Closing an entry
@@ -132,8 +130,7 @@ while its marker stays fails gate 6 the next time it runs, naming the file and l
 
 A capability predicate, enum variant, or trait method whose only callers are tests is a phantom
 surface. Wire a production consumer in the same change, or register it here with a marker naming
-the item. CI enforces this for the canot messaging surface (`supports_*` / `max_*` predicates,
-`MessageContent` variants).
+the item.
 
 ## What the register does not cover
 

@@ -1,12 +1,14 @@
-# dravr-build-config
+# Async-IO build-config
 
-Shared build configuration, lint rules, and architectural validation for all dravr-* Rust projects.
+Shared git hooks, build configuration, lint rules, architectural validation and Claude Code
+skills for the Async-IO repositories (mirroir-mcp, mirroir-relay). Consumed as a git
+submodule at `.build/`.
 
 ## Quick Start
 
 ```bash
 # Add to your repo
-git submodule add https://github.com/dravr-ai/dravr-build-config .build
+git submodule add https://github.com/Async-IO/build-config .build
 bash .build/ci/bootstrap-repo.sh   # hooks, submodule auto-sync, shared skills
 
 # Symlink configs
@@ -23,34 +25,45 @@ cp .build/cargo/rust-toolchain.toml rust-toolchain.toml   # a copy, never a syml
 
 ## Structure
 
-- `cargo/` — Canonical Cargo lint config, clippy.toml, rustfmt.toml, deny.toml, and `rust-toolchain.toml`, the fleet's one Rust pin
+- `cargo/` — Canonical Cargo lint config, clippy.toml, rustfmt.toml, deny.toml, and `rust-toolchain.toml`, the one Rust pin every Async-IO Rust repository builds with
 - `validation/` — Architectural validation script (`validate.sh`, which holds the rules themselves), `test-module-lines.sh`
   (the unit-test filter its scans share, see Extending), and
-  `satellite-pre-push-validate.sh`, the pre-push gate every satellite runs (see below)
+  `satellite-pre-push-validate.sh`, the pre-push gate every Rust repository runs (see below)
 - `hooks/` — Git hooks (pre-commit, commit-msg, pre-push); `ai-attribution.sh` holds the rules the last two share
+  (see "Git hooks")
 - `ci/` — Reusable CI helpers, plus `bootstrap-repo.sh` and `savoir.sh` (see below)
-- `.github/workflows/` — reusable workflows every satellite calls: `release-crate.yml` and
-  `notify-release.yml` (see below)
+- `.github/workflows/` — reusable workflows a releasing repository calls: `release-crate.yml` and
+  `notify-release.yml` (see below); `test.yml` runs every test script here
 - `docs/AGENTS_DISCIPLINE.md` — Shared architectural discipline rules for AI agents, imported
   (`@.build/docs/AGENTS_DISCIPLINE.md`) by each repo's `CLAUDE.md`, never copied
 - `skills/` — Claude Code skills shared across repos, linked into your `.claude/skills/` by
   `bootstrap-repo.sh`; `skills/lib/` is the shell library the worktree skills source (see below)
-- `vendor/llm-registre/` — submodule: the [llm-registre](https://github.com/dravr-ai/llm-registre)
+- `vendor/llm-registre/` — submodule: the public [llm-registre](https://github.com/dravr-ai/llm-registre)
   limitation-register gates, run by `validate.sh`
 
 ## Private agent knowledge (`ci/savoir.sh`)
 
 A repo whose `.gitignore` lists `.savoir/` keeps its rules, skills and subagent definitions in
-the private `dravr-ai/dravr-savoir`, cloned at `.savoir/`. Its `CLAUDE.md` imports
-`.savoir/<repo>/AGENTS.md`, and `.claude/skills`, `.claude/agents` and `.claude/rules` are
-symlinks into `.savoir/<repo>/`. It is a real clone, not a sibling: Claude Code silently drops
-a `CLAUDE.md` import that leads outside the working directory.
+the private `Async-IO/savoir`, cloned at `.savoir/` from `git@github.com:Async-IO/savoir.git`
+(`SAVOIR_URL` overrides it). Its public `AGENTS.md` ends with `@.savoir/<repo>/AGENTS.md`, and
+`.claude/skills`, `.claude/agents` and `.claude/rules` are symlinks into `.savoir/<repo>/`. It
+is a real clone, not a sibling: Claude Code silently drops a `CLAUDE.md` import that leads
+outside the working directory.
+
+`<repo>` is the repository's name on its `origin` remote, without owner or `.git`:
+`jfarcand/mirroir-mcp` reads `.savoir/mirroir-mcp/`, `Async-IO/mirroir-relay` reads
+`.savoir/mirroir-relay/`. The checkout's directory name (`iphone-mirroir-mcp`) plays no part.
+There is no override: the consumer's committed import and links name the directory, and
+`savoir.sh` reports `AGENT KNOWLEDGE ABSENT` when the clone has no `<repo>/AGENTS.md`. Every
+`<repo>/AGENTS.md` starts with a `PRIVATE-RULES-LOADED:` line, the self-check the public floor
+tells a session to look for. Knowledge more than one repo loads lives once in `shared/`, linked
+from each `<repo>/`.
 
 `savoir.sh sync` clones `.savoir/` or fast-forwards it — never over local edits — and says
-`AGENT KNOWLEDGE ABSENT` when it cannot; a cloud session's attached `../dravr-savoir` is the
+`AGENT KNOWLEDGE ABSENT` when it cannot; a cloud session's attached `../savoir` is the
 fallback source, read from its `main` only and kept as the remote `sibling`, while `origin`
-stays dravr-savoir so a push from `.savoir/` never lands in the sibling; `status` names an
-origin that is not dravr-savoir on GitHub. `bootstrap-repo.sh` runs it at session start and `create-worktree.sh` runs it
+stays Async-IO/savoir so a push from `.savoir/` never lands in the sibling; `status` names an
+origin that is not Async-IO/savoir on GitHub. `bootstrap-repo.sh` runs it at session start and `create-worktree.sh` runs it
 for a new worktree, which matters because imports are read before any SessionStart hook: a
 clone made by the first session's hook only serves the second. A repo that has not opted in
 gets no output and no clone.
@@ -113,9 +126,8 @@ be the thing that checks the submodule out:
 other direction: a **squash merge from a branch forked before a `.build` bump** carries
 that branch's older gitlink and records it over the newer one. Nothing fails — `.build/`
 just becomes the old revision, and everything resolving through it degrades in the silence
-described above. On 2026-09-02 that removed the `carnet` skill from eight of nine live
-Claude Code sessions for three hours; the only symptom was a `DEAD symlink` line in the
-session-start banner.
+described above: a skill resolved through `.build` disappears from every session, and the
+only symptom is a `DEAD symlink` line in the session-start banner.
 
 So `hooks/pre-commit` refuses a commit that moves a submodule pointer to an **ancestor** of
 the current one:
@@ -132,14 +144,66 @@ instead of refusing. When the submodule is not checked out the direction cannot 
 determined, and the hook says so rather than passing quietly. `hooks/test-pre-commit.sh`
 makes every one of those paths fire.
 
-## Satellite pre-push gate
+## Git hooks
+
+`bootstrap-repo.sh` points `core.hooksPath` at `.build/hooks`, so every repository runs the
+same three hooks; a repo keeps no `.githooks/` of its own.
+
+### pre-commit
+
+Each check is keyed on what is staged, so a repo without that file type is never touched:
+
+| Check | Refuses |
+|---|---|
+| secrets | Terraform state and plan files (`*.tfstate`, `tfplan`), which embed plaintext secrets |
+| rewind guard | a submodule pointer moved backwards with other work staged (below) |
+| license block | a staged `.swift` or `.rs` file (`Package.swift` excepted) whose line 2 is not ` * Copyright … Async-IO.org`, i.e. without the Async-IO Apache 2.0 block |
+| ABOUTME | a staged `.swift` or `.rs` file whose two lines right after the block's closing ` */` do not each carry `ABOUTME:` |
+| backups | `.bak`, `.orig`, `.tmp`, `.swp`, `old_*`, `*_old.*`, `*.old.*` files |
+| repo-local | whatever `scripts/ci/pre-commit-local.sh` refuses (below) |
+
+**Repo-local extension.** A check only one repository can run — mirroir-mcp's `swift build` and
+its MCP protocol-compliance probe — lives in that repository as `scripts/ci/pre-commit-local.sh`.
+When the file exists, `hooks/pre-commit` runs it with `bash`, from the repository root, after
+every shared check passed, with the staged index in place (`git diff --cached --name-only`
+lists what the commit holds). Its exit status is the hook's: non-zero refuses the commit. A
+file that exists but cannot be read refuses the commit too. No file, no extra step.
+
+```bash
+#!/bin/bash
+# ABOUTME: mirroir-mcp's own pre-commit checks, run by .build/hooks/pre-commit
+# ABOUTME: swift build when Swift is staged, then the MCP compliance probe
+set -euo pipefail
+if git diff --cached --name-only --diff-filter=ACM | grep -q '\.swift$'; then
+    swift build
+fi
+```
+
+### commit-msg
+
+| Rule | Value |
+|---|---|
+| subject | conventional: `type(scope): description`, type one of `feat fix docs style refactor test chore perf ci build revert`; a scope may join areas with `\|`; `!` before the colon marks a breaking change |
+| subject length | at most 100 characters |
+| line 2 | blank (git joins adjacent lines into one subject) |
+| length | at most 2 non-blank lines: the subject and one line of detail |
+| attribution | no AI identity or attribution line (see "No AI attribution") |
+
+Git's `#` comment lines, trailing blank lines and the diff `git commit -v` adds below the
+scissors line are not counted. `hooks/test-commit-msg.sh` makes each rule fire.
+
+### pre-push
+
+It refuses AI-attributed commits first, then gates the push on validation, below.
+
+## Pre-push gate
 
 `hooks/pre-push` looks for `scripts/ci/pre-push-validate.sh`. When a repo has one, the hook runs
 no gate of its own and admits a push only when `.git/validation-passed` holds
 `<unix time> <sha>` naming HEAD and under 15 minutes old. When it has none, the hook falls back
 to an inline gate that clippies only the changed crates and never runs a test.
 
-Every satellite therefore carries that script as a thin wrapper around
+Every Rust repository therefore carries that script as a thin wrapper around
 `validation/satellite-pre-push-validate.sh`, so one gate serves them all:
 
 ```bash
@@ -150,8 +214,32 @@ if [ ! -f "$GATE" ]; then
     echo "BLOCKED: $GATE is missing. Run: git submodule update --init --recursive .build"
     exit 1
 fi
-SATELLITE_FEATURES="--features all-channels" exec bash "$GATE" "$@"
+SATELLITE_CARGO_DIR=runner SATELLITE_FEATURES="--all-features" exec bash "$GATE" "$@"
 ```
+
+**A Cargo workspace below the root.** `SATELLITE_CARGO_DIR` names it, relative to the
+repository root (mirroir-mcp: `runner`; default: the root). The gate refuses a directory with no
+`Cargo.toml`, and an absolute path. fmt, clippy, the tests and the cargo version check run
+there, so the `rust-toolchain.toml` beside that `Cargo.toml` selects the cargo. `validate.sh`
+reads the same variable: its Rust scans (`src/`, `crates/`, `tests/`) and the
+`rust-toolchain.toml` copy are read in the workspace, while `.github/`, Dockerfiles,
+`registre.toml`, `validation-patterns.local.toml` and the ignored-tests allowlist stay at the
+root. The marker is still written to the repository's git dir.
+
+**Scoping the marker.** A repository where the gate covers only part of the tree (Swift built
+and tested by its own CI beside a Rust workspace in `runner/`) lists the paths the gate
+validates in `scripts/ci/pre-push-validated-paths`, one extended regex per line, read like
+`pre-push-gated-paths` below:
+
+```
+# The Cargo workspace and the shared config its gate reads.
+^runner/
+^\.build$
+```
+
+A push that changes none of them needs no marker, and the hook says so; any match, a rename or
+deletion out of those paths, an unreadable file, an invalid pattern or a file with no pattern
+puts the push back at the marker gate. Without the file every non-inert push needs the marker.
 
 A push that changes only prose and agent config (`.md`, `.claude/`, `.build`, `.gitignore`,
 `LICENSE*`) skips that gate. A repo whose validation reads some of those paths, such as prompts
@@ -160,7 +248,7 @@ kept as Markdown, lists them in `scripts/ci/pre-push-gated-paths`: one extended 
 invalid pattern gates every push. A repo on the inline gate has no use for it: that gate reads no
 Markdown.
 
-The `.build` gitlink pins a commit, so a satellite gets the gate, and any later change to it,
+The `.build` gitlink pins a commit, so a repository gets the gate, and any later change to it,
 only when its `.build` pointer moves to a commit that has it.
 
 | Tier | Runs |
@@ -173,17 +261,18 @@ only when its `.build` pointer moves to a commit that has it.
 
 `SATELLITE_FEATURES` defaults to `--all-features`; set it to what the repo's CI passes. Any earlier
 marker is deleted first, so only a run that passed every tier leaves one.
-`validation/test-satellite-pre-push-validate.sh` makes every tier fire on a throwaway crate and
-proves the hook admits the marker.
+`validation/test-satellite-pre-push-validate.sh` makes every tier fire on a throwaway crate, at
+the root and in a `runner/` subdirectory, and proves the hook admits the marker;
+`hooks/test-pre-push.sh` covers the gated and validated paths.
 
 ## Rust toolchain pin
 
-The fleet builds with one Rust: the `channel` in `cargo/rust-toolchain.toml`. Every Rust repo
-keeps its own copies of it, and `validation/validate.sh` fails a repo where any copy differs:
+Every Async-IO Rust repository builds with one Rust: the `channel` in
+`cargo/rust-toolchain.toml`, today `1.100.0`. Every Rust repo keeps its own copies of it, and `validation/validate.sh` fails a repo where any copy differs:
 
 | Copy | Must be |
 |---|---|
-| `rust-toolchain.toml` (required) | `channel` = the pin |
+| `rust-toolchain.toml` beside the workspace's `Cargo.toml` (required; `$SATELLITE_CARGO_DIR/rust-toolchain.toml` for a workspace below the root) | `channel` = the pin |
 | `dtolnay/rust-toolchain@<ref>` anywhere under `.github/` (workflows and composite actions) | `@<pin>`; `@stable`, `@master`, `@nightly` float |
 | a `toolchain:` input, `rustup default/install <x>`, `cargo +<x>` under `.github/` | the pin |
 | `FROM rust:<tag>` in any Dockerfile | `<major.minor>-…` or `<pin>-…` of the pin; `rust:1`, `latest`, `slim` float |
@@ -219,9 +308,9 @@ amend or rebase that fixes it; history already on a remote never blocks a push.
 
 ## Reusable release workflows
 
-Every dravr-* satellite cuts its releases through `release-crate.yml` and announces them
-through `notify-release.yml`, called at `@main` like dravr-tronc's `consumer-bump.yml`: a fix
-here reaches every repo's next release with no pin to move. A public repo's workflows are
+A Rust repository can cut its releases through `release-crate.yml` and announce them through
+`notify-release.yml`, both called at `@main`: a fix here reaches every repo's next release with
+no pin to move. A public repo's workflows are
 callable from the org's private repos. `test.yml` runs actionlint over both on every push.
 
 `release-crate.yml` bumps the root crate and its lockstep members (their `[package]` version
@@ -238,7 +327,7 @@ crates.io and creates the GitHub release.
 | `publish` | crates to publish to crates.io, in dependency order; empty publishes nothing |
 | `check` | a command the bumped tree must pass before it is committed |
 | `ci_workflow` | refuse to release while main's latest run of this CI is not green (grant `actions: read`) |
-| `private_git_deps` | resolve private dravr-ai git dependencies with the `RELEASE_PAT` secret |
+| `private_git_deps` | resolve private Async-IO git dependencies with the `RELEASE_PAT` secret |
 | `tag` | republish an existing tag to crates.io: no bump, no commit, no GitHub release |
 
 Secrets: `CARGO_REGISTRY_TOKEN` (with `publish`), `RELEASE_PAT` (with `private_git_deps`).
@@ -248,16 +337,16 @@ its repo-specific jobs (binaries, images, Homebrew) behind `needs:` on the calli
 ```yaml
 jobs:
   release:
-    uses: dravr-ai/dravr-build-config/.github/workflows/release-crate.yml@main
+    uses: Async-IO/build-config/.github/workflows/release-crate.yml@main
     with:
       bump: ${{ inputs.bump }}
-      members: crates/dravr-foo-mcp crates/dravr-foo-server
+      members: crates/mirroir-relay-core crates/mirroir-relay-server
 ```
 
 `notify-release.yml` sends one `repository_dispatch` with `{ version, sha }`: the version without
 its `v` prefix and the commit its tag names. Inputs: `event` (the receiving lane's event type),
-`version` (empty announces the latest release) and `repository` (default
-`dravr-ai/dravr-platform`); secret `DISPATCH_TOKEN`.
+`version` (empty announces the latest release) and `repository` (required: the `owner/repo`
+that receives it); secret `DISPATCH_TOKEN`.
 
 ## Shared skills
 
@@ -270,28 +359,27 @@ runs as `.claude/skills/<skill>/…` or `.build/skills/<skill>/…`.
 
 A skill only belongs here when more than one repo uses it. A submodule needs a second update
 step to move, so a consumer can sit on the newest commit and still resolve the skill through a
-stale `.build` — the symlink dangles and the skill silently stops existing. `carnet` was moved
-out of here on 2026-09-02 for exactly that reason: it was only ever used by dravr-platform, so
-the submodule bought nothing and cost that failure. Since carnet#890 it lives with the rest of
-platform's agent knowledge in the private dravr-savoir, reached as `.claude/skills/carnet/`,
-and `savoir.sh` takes the second step at every session start and loudly when it cannot.
+stale `.build` — the symlink dangles and the skill silently stops existing. A skill one
+repository uses lives with that repository's agent knowledge in the private Async-IO/savoir
+(`.savoir/<repo>/skills/`, reached as `.claude/skills/<name>/`), and `savoir.sh` takes the
+second step at every session start and loudly when it cannot.
 
 | Skill | Purpose |
 |---|---|
-| `register-limitation` | file a limitation issue (through `carnet create`), write the `LIMITATION(registre#n)` marker, ledger a dark launch |
+| `register-limitation` | file a limitation issue (through the repo's `carnet create`), write the `LIMITATION(registre#n)` marker, ledger a dark launch |
 | `create-worktree` | a feature branch in its own worktree, with `.build` checked out (else no hook runs there), `.envrc`/`.mcp.json` copied when present, and the session's ownership stamp |
 | `finish-worktree` | rebase onto `origin/main`, the repo's pre-push gate, push, CI; then `merge-and-cleanup.sh` squash-lands on `main` and removes the branch and worktree; `prune-stale-branches.sh` deletes leftover branches whose work is provably on `main` |
 
 ### Worktree skills
 
-Every dravr repo lands work the same way — no pull request, a squash onto `main` — so the
+Every Async-IO repository lands work the same way — no pull request, a squash onto `main` — so the
 scripts live here once instead of drifting per repo. Nothing in them names a repository:
 
 - **Repo identity** — `owner/name` comes from `origin`'s configured URL (`gh repo view` when
   that is not a GitHub URL) and names the `gh run list --repo` command and the Actions link
   they print. A remote that is neither prints no link rather than a guessed one.
-- **The gate** — `scripts/ci/pre-push-validate.sh` when the repo has one (the platform's own,
-  or the satellite wrapper above). Without one, the scripts say so and the push runs
+- **The gate** — `scripts/ci/pre-push-validate.sh` when the repo has one (its own, or the
+  wrapper above). Without one, the scripts say so and the push runs
   `hooks/pre-push`'s inline gate; they refuse to push at all when that hook is not armed
   either (`git rev-parse --git-path hooks` has no executable `pre-push`).
 - **Worktree layout** — `<parent of the main worktree>/<prefix>-<branch, / as ->`, where
@@ -300,11 +388,12 @@ scripts live here once instead of drifting per repo. Nothing in them names a rep
 
   ```
   # Feature worktrees are <parent of the main worktree>/<prefix>-<branch>.
-  prefix = pierre_mcp_server
+  prefix = mirroir-mcp
   ```
 
-  dravr-platform needs exactly that file: its worktrees predate the rename. A prefix must be
-  one plain directory name, or the scripts refuse it.
+  A checkout cloned under another directory name (`iphone-mirroir-mcp`) sets it when its
+  worktrees should carry the repository's name. A prefix must be one plain directory name, or
+  the scripts refuse it.
 - **Hand-off** — `finish-worktree.sh` writes `<branch>|<worktree>` to
   `.claude/skills/.last-feature-branch` in the main worktree, where `merge-and-cleanup.sh`
   runs and reads it.
@@ -327,8 +416,7 @@ the squash, and again before the removal, where it stops with exit 3.
 `skills/test-worktree-skills.sh` builds a throwaway `.build` from this checkout, a consumer
 with a bare origin and a stub gate, and drives every path above through real hooks. It also
 pins `skills/lib/worktree.sh`'s facts from both kinds of worktree — main versus current root,
-the feature path, the hand-off file — and the ownership stamp that dravr-platform's
-`bin/worktrees.sh` and the status line read.
+the feature path, the hand-off file — and the ownership stamp the status line reads.
 
 Adopting them in a repo that carries its own copies:
 
@@ -351,7 +439,7 @@ pointing at a filed issue, and dark-launched features need a `feature-phases.yam
 review date. Point it at your tracker with a `registre.toml` at your repo root:
 
 ```toml
-tracker        = "dravr-ai/carnet"
+tracker        = "jfarcand/mirroir-carnet"
 require_ledger = true
 ```
 
@@ -362,6 +450,30 @@ tracker read token runs it from a scheduled workflow instead.
 
 Because it is a nested submodule, clone and CI checkout must be **recursive**
 (`git submodule update --init --recursive`, `submodules: recursive` in actions/checkout).
+
+## Tests
+
+Every test script here runs on each push through `.github/workflows/test.yml`, which also
+fails when a tracked `test-*.sh` or `*.test.sh` is not one of its steps:
+
+| Script | Covers |
+|---|---|
+| `hooks/test-pre-commit.sh` | the rewind guard, license and ABOUTME headers, backup files, the repo-local extension |
+| `hooks/test-commit-msg.sh` | conventional subject, subject length, blank line 2, the 2-line cap |
+| `hooks/test-attribution.sh` | AI identity and attribution in commit-msg and pre-push |
+| `hooks/test-pre-push.sh` | the shared-validation tier, gated paths, validated paths |
+| `validation/test-satellite-pre-push-validate.sh` | every gate tier, at the root and with `SATELLITE_CARGO_DIR` (needs the pinned toolchain) |
+| `validation/test-validate.sh`, `validation/test-test-module-lines.sh` | validate.sh's rules, the pin check, `SATELLITE_CARGO_DIR`, the test-module filter (need ripgrep) |
+| `ci/savoir.test.sh` | savoir.sh, its directory mapping, bootstrap and create-worktree |
+| `skills/test-worktree-skills.sh` | create-worktree, finish-worktree, merge-and-cleanup, prune |
+
+Run them with `bash <script>`; each prints its passes and failures and exits non-zero on a
+failure. Point `core.hooksPath` at `hooks` in a clone of this repo so its own commits run them.
+
+## Provenance
+
+Derived from [dravr-build-config](https://github.com/dravr-ai/dravr-build-config) (MIT OR
+Apache-2.0); see `NOTICE`.
 
 ## Extending
 

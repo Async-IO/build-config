@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
-# ABOUTME: Tests the pre-commit hook's backwards-submodule guard by making it fire
-# ABOUTME: Builds a throwaway superproject + submodule; no network, no fixtures
+# Copyright (c) 2026 Async-IO.org
+# ABOUTME: Tests the pre-commit hook by making each guard fire: submodule rewinds, license and ABOUTME
+# ABOUTME: headers, backup files and the repo-local extension; throwaway repos, no network, no fixtures
 
 set -u
 
@@ -90,6 +90,113 @@ printf '%s' "$out" | grep -q "direction unverified" \
     && bad "the worktree's GIT_DIR hid the submodule: $out" \
     || ok "reads the submodule's own objects from a worktree"
 cd "$TMP/super" || exit 1
+
+# --- source headers, backup files and the repo-local extension -------------
+mkdir -p "$TMP/plain" && cd "$TMP/plain" && $G init -q .
+echo seed > seed.txt && $G add seed.txt && $G commit -qm seed
+
+LICENSE_BLOCK='/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */'
+good_source() { # <path>
+    mkdir -p "$(dirname "$1")"
+    printf '%s\n// ABOUTME: What this file does.\n// ABOUTME: Why it exists.\nlet x = 1\n' "$LICENSE_BLOCK" > "$1"
+}
+fresh() { $G reset -q; $G clean -qfdx; }
+run_hook() { OUT=$(bash "$HOOK" 2>&1); ST=$?; }
+
+echo "pre-commit source headers"
+
+fresh; good_source Sources/App/Main.swift; good_source runner/src/lib.rs; $G add -A
+run_hook; check "accepts Swift and Rust files with the license block and ABOUTME" 0 "$ST"
+
+fresh; printf '// SPDX-License-Identifier: MIT\n// ABOUTME: a\n// ABOUTME: b\nfn main() {}\n' > main.rs; $G add main.rs
+run_hook; check "refuses a Rust file without the Async-IO license block" 1 "$ST"
+printf '%s' "$OUT" | grep -q "Missing the Async-IO Apache 2.0 license block" && printf '%s' "$OUT" | grep -q "main.rs" \
+    && ok "names the file and the block it lacks" || bad "license refusal unclear: $OUT"
+
+fresh; printf '/*\n * Copyright 2026 Someone Else\n */\n// ABOUTME: a\n// ABOUTME: b\n' > Other.swift; $G add Other.swift
+run_hook; check "refuses a license block naming another holder" 1 "$ST"
+
+fresh; printf '%s\nimport Foundation\n' "$LICENSE_BLOCK" > NoAbout.swift; $G add NoAbout.swift
+run_hook; check "refuses a Swift file without ABOUTME lines" 1 "$ST"
+printf '%s' "$OUT" | grep -q "Missing the two ABOUTME lines" && printf '%s' "$OUT" | grep -q "NoAbout.swift" \
+    && ok "names the file missing ABOUTME" || bad "ABOUTME refusal unclear: $OUT"
+
+fresh; printf '%s\n// ABOUTME: only one line.\nfn main() {}\n' "$LICENSE_BLOCK" > one.rs; $G add one.rs
+run_hook; check "refuses a single ABOUTME line" 1 "$ST"
+
+fresh; printf '%s\n\n// ABOUTME: a\n// ABOUTME: b\n' "$LICENSE_BLOCK" > gap.rs; $G add gap.rs
+run_hook; check "refuses ABOUTME lines not right after the block" 1 "$ST"
+
+fresh; printf '// swift-tools-version:6.0\nimport PackageDescription\n' > Package.swift; $G add Package.swift
+run_hook; check "exempts Package.swift" 0 "$ST"
+
+fresh; printf 'print("no header")\n' > tool.py; printf 'echo hi\n' > run.sh; $G add tool.py run.sh
+run_hook; check "leaves other file types alone" 0 "$ST"
+
+fresh; good_source Kept.swift; $G add Kept.swift; $G commit -qm "kept"
+$G rm -q Kept.swift
+run_hook; check "a deleted source file is not judged" 0 "$ST"
+$G reset -q --hard HEAD
+
+echo "pre-commit backup files"
+for name in notes.bak merge.orig scratch.tmp .file.swp old_config.toml config_old.toml list.old.txt; do
+    fresh; echo x > "$name"; $G add -f "$name"
+    run_hook; check "refuses $name" 1 "$ST"
+done
+printf '%s' "$OUT" | grep -q "looks like a backup" && ok "says why" || bad "backup refusal unclear: $OUT"
+fresh; echo x > folder.txt; $G add folder.txt
+run_hook; check "a name that only contains 'old' is fine" 0 "$ST"
+
+echo "pre-commit repo-local extension"
+fresh; echo x > a.txt; $G add a.txt
+run_hook; check "no scripts/ci/pre-commit-local.sh: nothing extra runs" 0 "$ST"
+printf '%s' "$OUT" | grep -q "pre-commit-local.sh" && bad "mentions a local hook that is absent: $OUT" || ok "and says nothing about it"
+
+mkdir -p scripts/ci
+printf '#!/bin/bash\npwd > "%s/local-ran"\ngit diff --cached --name-only > "%s/local-saw"\n' "$TMP" "$TMP" > scripts/ci/pre-commit-local.sh
+$G add scripts/ci/pre-commit-local.sh
+mkdir -p sub/dir && cd sub/dir || exit 1
+run_hook
+cd "$TMP/plain" || exit 1
+check "a passing local hook lets the commit through" 0 "$ST"
+printf '%s' "$OUT" | grep -q "Running scripts/ci/pre-commit-local.sh" && ok "and announces it" || bad "no announcement: $OUT"
+[ "$(cat "$TMP/local-ran" 2>/dev/null)" = "$(pwd -P)" ] || [ "$(cat "$TMP/local-ran" 2>/dev/null)" = "$(pwd)" ] \
+    && ok "it runs from the repository root" || bad "it ran in $(cat "$TMP/local-ran" 2>/dev/null)"
+grep -qx a.txt "$TMP/local-saw" 2>/dev/null && ok "it sees the staged index" || bad "staged files not visible to it"
+
+printf '#!/bin/bash\necho "swift build failed"\nexit 3\n' > scripts/ci/pre-commit-local.sh
+run_hook; check "a failing local hook refuses the commit" 1 "$ST"
+printf '%s' "$OUT" | grep -q "pre-commit-local.sh failed (exit 3)" && printf '%s' "$OUT" | grep -q "swift build failed" \
+    && ok "with its exit status and its own output" || bad "failure unclear: $OUT"
+
+printf '#!/bin/bash\nexit 0\n' > scripts/ci/pre-commit-local.sh
+chmod 000 scripts/ci/pre-commit-local.sh
+if [ -r scripts/ci/pre-commit-local.sh ]; then
+    ok "unreadable local hook: skipped, this user reads any file"
+else
+    run_hook; check "an unreadable local hook refuses the commit" 1 "$ST"
+fi
+chmod 644 scripts/ci/pre-commit-local.sh
+
+printf '#!/bin/bash\nexit 0\n' > scripts/ci/pre-commit-local.sh
+printf '/*\n * Copyright 2026 Nobody\n */\n' > bad.rs; $G add bad.rs scripts/ci/pre-commit-local.sh
+rm -f "$TMP/local-ran"
+run_hook; check "the header checks still refuse when a local hook exists" 1 "$ST"
+[ ! -e "$TMP/local-ran" ] && ok "and the local hook does not run after a refusal" || bad "local hook ran after a refusal"
 
 echo
 echo "$PASS passed, $FAIL failed"

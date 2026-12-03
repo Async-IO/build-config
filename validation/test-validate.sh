@@ -3,7 +3,7 @@
 # ABOUTME: Pins the rules carried over from patterns.toml and that every counted scan fails closed when rg or a filter cannot run
 #
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,7 +16,7 @@ passes=0
 pass() { echo "  ✅ $1"; passes=$((passes + 1)); }
 fail() { echo "  ❌ $1"; failures=$((failures + 1)); }
 
-# The fleet pin validate.sh compares every repo against; each fixture carries a copy.
+# The shared pin validate.sh compares every repo against; each fixture carries a copy.
 PIN_FILE="$(dirname "$VALIDATE")/../cargo/rust-toolchain.toml"
 PIN=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$PIN_FILE")
 
@@ -45,7 +45,7 @@ EOF
 )"
 if [ "$(validate_exit "$repo")" = "0" ] && plain | grep -q 'All architectural validations passed'; then pass "a clean crate passes"; else fail "a clean crate did not pass: $(plain | grep '❌' || true)"; fi
 
-# carnet#942: anyhow::Result needs no `use anyhow` line, and patterns.toml listed it while
+# anyhow::Result needs no `use anyhow` line, and patterns.toml listed it while
 # nothing read the file.
 repo="$(fixture anyhow-type <<'EOF'
 pub fn f() -> anyhow::Result<()> {
@@ -99,7 +99,7 @@ else
   fail "ordinary prose failed the placeholder rule: $(plain | grep -A3 'placeholder' || true)"
 fi
 
-# carnet#941: the src/ scans pipe rg through test-module-lines.sh. A filter that cannot
+# the src/ scans pipe rg through test-module-lines.sh. A filter that cannot
 # run read as a clean tree, so it now fails the validation. validate.sh finds the filter
 # beside itself, so a copy beside a filter that cannot execute is the broken install.
 mkdir -p "$WORK/broken-install"
@@ -123,7 +123,7 @@ else
   fail "a scan reported a pass through a broken filter"
 fi
 
-# carnet#927: the steps around the filter fail closed too. A shim that crashes one tool
+# the steps around the filter fail closed too. A shim that crashes one tool
 # on one call, and runs the real one otherwise, stands in for a mawk or rg that dies.
 # shim <dir> <tool> <case-pattern on "$*"> — a PATH entry whose <tool> exits 2 on a match
 shim() {
@@ -160,7 +160,7 @@ else
   fail "the mock or underscore-name scan passed through a crashed filter: $(plain | grep -E 'mock|underscore' || true)"
 fi
 
-# carnet#1093: the counted scans outside src/'s production split read `rg … 2>/dev/null`,
+# the counted scans outside src/'s production split read `rg … 2>/dev/null`,
 # so an rg that crashed on one of them counted zero and printed a pass. A repo that
 # reaches every scan — tests/ with an allowlisted #[ignore], CI workflows, a frontend —
 # passes whole; then each scan's rg alone is crashed, and that scan must fail by name.
@@ -231,7 +231,7 @@ else
 fi
 
 # rustfmt wraps a long allow over several lines; the single-line match read it as no
-# allow at all (carnet#1094). Each wrapped attribute is one finding, named by its file.
+# allow at all. Each wrapped attribute is one finding, named by its file.
 repo="$(fixture clippy-allow-wrapped <<'EOF'
 #[allow(
     clippy::too_many_lines,
@@ -310,9 +310,9 @@ else
 fi
 
 
-# carnet#1124: one Rust pin for the fleet. Each kind of copy a repo carries fails on its
+# One Rust pin for every repository. Each kind of copy a repo carries fails on its
 # own when it names another toolchain, and names the file and line.
-if [ -n "$PIN" ]; then pass "the fleet pin reads as $PIN"; else fail "could not read the fleet pin from $PIN_FILE"; fi
+if [ -n "$PIN" ]; then pass "the shared pin reads as $PIN"; else fail "could not read the shared pin from $PIN_FILE"; fi
 pin_fixture() { fixture "$1" <<'EOF'
 pub fn double(n: u32) -> u32 {
     n * 2
@@ -439,21 +439,102 @@ printf '[toolchain]\n' >"$WORK/broken-build/cargo/rust-toolchain.toml"
 repo="$(pin_fixture pin-unreadable)"
 code=0
 ( cd "$repo" && PROJECT_ROOT="$repo" bash "$BROKEN/validate.sh" >"$WORK/out" 2>&1 </dev/null ) || code=$?
-if [ "$code" = "1" ] && plain | grep -q "cannot read the fleet Rust pin"; then
-  pass "an unreadable fleet pin fails rather than passing"
+if [ "$code" = "1" ] && plain | grep -q "cannot read the shared Rust pin"; then
+  pass "an unreadable shared pin fails rather than passing"
 else
-  fail "an unreadable fleet pin did not fail (exit $code)"
+  fail "an unreadable shared pin did not fail (exit $code)"
 fi
-# build-config's own workflows install the toolchain the satellites' release and tests
+# build-config's own workflows install the toolchain the consumers' release and tests
 # run on; they name the pin too, so a bump here cannot leave them behind.
 OWN_GITHUB="$(dirname "$VALIDATE")/../.github"
 if [ -d "$OWN_GITHUB" ]; then
   stale=$(rg -n --no-heading 'dtolnay/rust-toolchain@[^[:space:]]+' "$OWN_GITHUB" | grep -v "rust-toolchain@$PIN\$" || true)
   if [ -z "$stale" ] && rg -q "dtolnay/rust-toolchain@$PIN" "$OWN_GITHUB"; then
-    pass "build-config's own workflows install the fleet pin"
+    pass "build-config's own workflows install the shared pin"
   else
     fail "build-config's own workflows name another toolchain: $stale"
   fi
+fi
+
+# SATELLITE_CARGO_DIR: a repo whose Cargo workspace sits in a subdirectory, beside code in
+# another language, with its registre.toml and .github/ at the root. The Rust scans and the
+# toolchain copy are read in the workspace; the repo-level files stay at the root.
+sub_fixture() { # <name> — stdin is runner/src/lib.rs; prints the repo root
+  mkdir -p "$WORK/$1/runner/src" "$WORK/$1/Sources/App" "$WORK/$1/.github/workflows"
+  cat >"$WORK/$1/runner/src/lib.rs"
+  cp "$PIN_FILE" "$WORK/$1/runner/rust-toolchain.toml"
+  printf '[package]\nname = "runner"\nversion = "0.1.0"\npublish = false\n' >"$WORK/$1/runner/Cargo.toml"
+  printf 'let x = 1\n' >"$WORK/$1/Sources/App/Main.swift"
+  printf 'jobs:\n  a:\n    steps:\n      - uses: dtolnay/rust-toolchain@%s\n' "$PIN" >"$WORK/$1/.github/workflows/runner.yml"
+  printf '%s\n' "$WORK/$1"
+}
+# sub_exit <root> <cargo dir> — runs $VALIDATE there with SATELLITE_CARGO_DIR, output in $WORK/out
+sub_exit() {
+  local code=0
+  ( cd "$1" && PROJECT_ROOT="$1" SATELLITE_CARGO_DIR="$2" bash "$VALIDATE" >"$WORK/out" 2>&1 </dev/null ) || code=$?
+  echo "$code"
+}
+
+repo="$(sub_fixture sub-clean <<'EOF'
+pub fn double(n: u32) -> u32 {
+    n * 2
+}
+EOF
+)"
+if [ "$(sub_exit "$repo" runner)" = "0" ] && plain | grep -q 'Cargo workspace: runner' && plain | grep -q "Rust toolchain pinned to $PIN everywhere"; then
+  pass "a clean workspace in runner/ passes, its toolchain copy read from runner/"
+else
+  fail "a clean workspace in runner/ did not pass: $(plain | grep -E '❌|^   ' || true)"
+fi
+if [ "$(sub_exit "$repo" runner/)" = "0" ]; then pass "a trailing slash names the same workspace"; else fail "runner/ with a slash failed: $(plain | grep '❌' || true)"; fi
+if [ "$(validate_exit "$repo")" = "0" ] && plain | grep -q 'No Rust source directories found'; then
+  pass "without SATELLITE_CARGO_DIR the root has no Rust to scan"
+else
+  fail "the root of a subdirectory workspace did not report its absence: $(plain | tail -3)"
+fi
+
+repo="$(sub_fixture sub-unwrap <<'EOF'
+pub fn first(v: &[u32]) -> u32 {
+    *v.first().unwrap()
+}
+EOF
+)"
+if [ "$(sub_exit "$repo" runner)" = "1" ] && plain | grep -q 'unwrap' ; then
+  pass "an .unwrap() in runner/src is found and fails"
+else
+  fail "an .unwrap() in runner/src was not found: $(plain | grep -E '❌|✅ No production' || true)"
+fi
+
+repo="$(sub_fixture sub-pin <<'EOF'
+pub fn double(n: u32) -> u32 {
+    n * 2
+}
+EOF
+)"
+sed -i.orig 's/^channel = .*/channel = "1.90.0"/' "$repo/runner/rust-toolchain.toml" && rm -f "$repo/runner/rust-toolchain.toml.orig"
+if [ "$(sub_exit "$repo" runner)" = "1" ] && plain | grep -q 'runner/rust-toolchain.toml: channel = "1.90.0"'; then
+  pass "a drifted runner/rust-toolchain.toml fails and is named"
+else
+  fail "a drifted runner/rust-toolchain.toml passed: $(plain | grep -A4 'Rust toolchain pin' || true)"
+fi
+rm "$repo/runner/rust-toolchain.toml"
+if [ "$(sub_exit "$repo" runner)" = "1" ] && plain | grep -q 'runner/rust-toolchain.toml: missing'; then
+  pass "a missing runner/rust-toolchain.toml fails and is named"
+else
+  fail "a missing runner/rust-toolchain.toml passed: $(plain | grep -A4 'Rust toolchain pin' || true)"
+fi
+cp "$PIN_FILE" "$repo/runner/rust-toolchain.toml"
+printf 'jobs:\n  a:\n    steps:\n      - uses: dtolnay/rust-toolchain@stable\n' >"$repo/.github/workflows/runner.yml"
+if [ "$(sub_exit "$repo" runner)" = "1" ] && plain | grep -q 'runner.yml:4:dtolnay/rust-toolchain@stable'; then
+  pass "the root's .github/ is still read with the workspace in runner/"
+else
+  fail "the root's .github/ was not read: $(plain | grep -A4 'Rust toolchain pin' || true)"
+fi
+
+if [ "$(sub_exit "$repo" nowhere)" = "1" ] && plain | grep -q 'SATELLITE_CARGO_DIR=nowhere is not a directory'; then
+  pass "a SATELLITE_CARGO_DIR that does not exist fails rather than scanning nothing"
+else
+  fail "a missing SATELLITE_CARGO_DIR did not fail: $(plain | tail -3)"
 fi
 
 if [ "$failures" -gt 0 ]; then

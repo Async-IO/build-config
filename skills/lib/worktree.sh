@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: The worktree facts the worktree skills share — which root, which path, which repo, which gate
 # ABOUTME: Sourced, never executed; every function echoes one value, and only claim_worktree writes
 #
-# Shared by create-worktree, finish-worktree and merge-and-cleanup in every dravr-*
+# Shared by create-worktree, finish-worktree and merge-and-cleanup in every Async-IO
 # repo, so nothing here names a repository: each fact is read from the repo the
 # caller stands in. This directory holds no SKILL.md, so ci/bootstrap-repo.sh does
 # not link it into .claude/skills; the scripts reach it through their own resolved
@@ -36,8 +36,8 @@ main_worktree_root() {
 # the default.
 #
 #   prefix   first half of a feature worktree's directory name (default: the main
-#            worktree's directory name). dravr-platform sets pierre_mcp_server:
-#            its worktrees predate the rename and carry that name on every machine.
+#            worktree's directory name). A checkout cloned under another name
+#            (iphone-mirroir-mcp for mirroir-mcp) sets it to name its worktrees.
 worktree_conf() { # $1 = key
     local file
     file="$(main_worktree_root)/.claude/worktree.conf"
@@ -112,9 +112,8 @@ actions_url() { # $1 = branch
 }
 
 # ------------------------------------------------------------ the pre-push gate
-# .build/hooks/pre-push looks for exactly this path: when a repo carries it (the
-# platform's own gate, or a satellite's wrapper around
-# validation/satellite-pre-push-validate.sh), the hook runs no gate of its own and
+# .build/hooks/pre-push looks for exactly this path: when a repo carries it (its own
+# gate, or a wrapper around validation/satellite-pre-push-validate.sh), the hook runs no gate of its own and
 # admits a push only on the marker the gate writes. Without it the hook runs its
 # inline fallback (validate.sh, fmt, clippy on the changed crates) during the push.
 PRE_PUSH_GATE=scripts/ci/pre-push-validate.sh
@@ -143,7 +142,7 @@ pre_push_hook_armed() {
 # (`.git/worktrees/<name>/claude-session`): outside the working tree, so it never
 # dirties it, and removed with the worktree by `git worktree remove`. Written by
 # create-worktree.sh and by any lane that adopts a slot; read by the status line
-# and by dravr-platform's bin/worktrees.sh. The key=value format is that contract.
+# and by any repo tooling that lists worktrees. The key=value format is that contract.
 
 worktree_stamp_file() { # $1 = worktree path (default: the caller's)
     local dir="${1:-.}"

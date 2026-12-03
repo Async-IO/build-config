@@ -1,5 +1,5 @@
-# Dravr shared clippy configuration
-# Source: dravr-build-config/cargo/clippy.toml
+# Async-IO shared clippy configuration
+# Source: Async-IO/build-config cargo/clippy.toml
 cognitive-complexity-threshold = 25
 
 # Tests may unwrap, expect and panic: a failing test is the report. Without these, a

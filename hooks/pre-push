@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: Pre-push hook — refuses AI-attributed commits, then runs clippy or checks the marker
-# ABOUTME: Works for all dravr-* repos whether they have pre-push-validate.sh or not
+# ABOUTME: Works for every Async-IO repository, whether it has pre-push-validate.sh or not
 
 set -e
 
@@ -150,13 +150,20 @@ INERT_RE='\.md$|^\.claude/|^\.build$|^\.gitignore$|^LICENSE'
 # regex per line, a leading # making a comment. It can only narrow the exit. An
 # unreadable file, or one holding a pattern grep rejects, gates the push. Renames
 # are listed as a delete and an add, so a file moved out of a gated path counts.
+#
+# path_patterns <file>: the file's patterns joined into one extended regex — a leading
+# byte order mark, CR line ends, surrounding blanks, comment and blank lines dropped.
+# Fails when the file cannot be read. Shared with pre-push-validated-paths below.
+path_patterns() {
+    (set -o pipefail
+        tr '\r' '\n' < "$1" |
+            LC_ALL=C sed -e $'1s/^\xef\xbb\xbf//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' |
+            paste -sd'|' -)
+}
 GATED_PATHS_FILE="$PROJECT_ROOT/scripts/ci/pre-push-gated-paths"
 TOUCHES_GATED_PATH=false
 if [ -e "$GATED_PATHS_FILE" ] || [ -L "$GATED_PATHS_FILE" ]; then
-    if ! GATED_RE=$(set -o pipefail
-        tr '\r' '\n' < "$GATED_PATHS_FILE" |
-            LC_ALL=C sed -e $'1s/^\xef\xbb\xbf//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' |
-            paste -sd'|' -); then
+    if ! GATED_RE=$(path_patterns "$GATED_PATHS_FILE"); then
         echo "Pre-push: cannot read $GATED_PATHS_FILE, so no path in this push counts as inert"
         TOUCHES_GATED_PATH=true
     elif [ -n "$GATED_RE" ]; then
@@ -182,11 +189,41 @@ if [ "$TOUCHES_GATED_PATH" = false ] && [ -n "$CHANGED_FILES" ] &&
     exit 0
 fi
 
+# A repo whose pre-push-validate.sh covers only part of the tree (a Cargo workspace in
+# runner/ beside code another toolchain builds and tests) names that part in
+# scripts/ci/pre-push-validated-paths: one extended regex per line, read like
+# pre-push-gated-paths above. A push that changes no path it names needs no marker.
+# It can only narrow the gate, and only when the diff was computed: an unreadable file,
+# a pattern grep rejects, or a file with no pattern at all gates the push.
+VALIDATED_PATHS_FILE="$PROJECT_ROOT/scripts/ci/pre-push-validated-paths"
+if [ -f "$VALIDATE_SCRIPT" ] && [ -n "$CHANGED_FILES" ] &&
+   { [ -e "$VALIDATED_PATHS_FILE" ] || [ -L "$VALIDATED_PATHS_FILE" ]; }; then
+    if ! VALIDATED_RE=$(path_patterns "$VALIDATED_PATHS_FILE"); then
+        echo "Pre-push: cannot read $VALIDATED_PATHS_FILE, so every push meets the validation marker"
+    elif [ -z "$VALIDATED_RE" ]; then
+        echo "Pre-push: $VALIDATED_PATHS_FILE names no path, so every push meets the validation marker"
+    else
+        VALIDATED_STATUS=0
+        git diff --no-renames --name-only "$BASE_REF" HEAD 2>/dev/null |
+            grep -E -e "$VALIDATED_RE" >/dev/null || VALIDATED_STATUS=$?
+        if [ "$VALIDATED_STATUS" -gt 1 ]; then
+            echo "Pre-push: $VALIDATED_PATHS_FILE holds a pattern grep rejects, so every push meets the validation marker"
+        elif [ "$VALIDATED_STATUS" -eq 1 ]; then
+            echo "Pre-push: no path scripts/ci/pre-push-validated-paths names changed — skipping the validation marker (CI still runs in full)"
+            echo ""
+            echo "REMINDER: Monitor CI after pushing. The Agent does NOT consider work"
+            echo "complete until CI on the pushed commit is green. See AGENTS.md →"
+            echo "'After Pushing — MANDATORY CI MONITORING'."
+            exit 0
+        fi
+    fi
+fi
+
 # If the project has pre-push-validate.sh, enforce the marker system.
 # Otherwise, run an inline clippy gate scoped to changed crates.
 if [ -f "$VALIDATE_SCRIPT" ]; then
-    # ---- Marker-based validation (dravr-platform, and every satellite through ----
-    # ---- validation/satellite-pre-push-validate.sh) ----
+    # ---- Marker-based validation (every repo whose wrapper execs ----
+    # ---- validation/satellite-pre-push-validate.sh, or its own gate) ----
     if [ ! -f "$MARKER_FILE" ]; then
         echo ""
         echo "BLOCKED: No validation marker found."
@@ -254,15 +291,14 @@ RUST_CHANGE_RE='\.rs$|(^|/)Cargo\.(toml|lock)$|(^|/)(clippy|rustfmt|rust-toolcha
 # validate.sh's rules are pure text scans — the .expect()/unwrap bans, placeholder
 # and stub-signature detection, ignored tests, CI continue-on-error, the register
 # gates. Skipping them locally buys nothing and costs a full red CI round-trip when
-# one lands, which is exactly how an .expect() violation reached CI from
-# dravr-sciotte. Repos owning a scripts/ci/pre-push-validate.sh never reach this
+# one lands. Repos owning a scripts/ci/pre-push-validate.sh never reach this
 # line — the marker branch above exits on every path — and they run this same tier
 # themselves, so nothing double-runs.
 #
 # This sits BEFORE the Rust-only exit below on purpose: validate.sh reads more than
 # Rust (.github/workflows/ and actions/, JS/TS test files, the register config, the
 # Rust toolchain pin's copies in Dockerfiles), so a workflow-only push still needs it,
-# and so does a bare .build bump: that is how a new fleet pin reaches a repo. The regex
+# and so does a bare .build bump: that is how a new shared pin reaches a repo. The regex
 # over-matches by design; a needless half-second beats a missed violation.
 ARCH_VALIDATE="$PROJECT_ROOT/.build/validation/validate.sh"
 VALIDATION_CHANGE_RE="$RUST_CHANGE_RE"'|^\.github/(workflows|actions)/|(^|/)[^/]*[Dd]ockerfile[^/]*$|^\.build$|(^|/)(validation-patterns\.local|ignored-tests-allowlist|registre)\.toml$|(^|/)feature-phases\.ya?ml$|\.(test|spec)\.[jt]sx?$'
@@ -285,7 +321,7 @@ elif [ -z "$CHANGED_FILES" ] || printf '%s\n' "$CHANGED_FILES" | grep -qE "$VALI
     fi
     # A pass can still carry warnings: a test-module layout the scans had to read
     # whole, a register gate that is not checked out. Held back, they reached no one
-    # (carnet#941), so each warning line is printed with the verdict.
+    #, so each warning line is printed with the verdict.
     ARCH_WARNINGS=$(printf '%s\n' "$ARCH_OUTPUT" | grep '⚠' || true)
     if [ -n "$ARCH_WARNINGS" ]; then
         echo "Pre-push: architectural validation passed with warnings:"
@@ -339,7 +375,7 @@ if [ "$IS_WORKSPACE" = true ]; then
 
     # Collect changed package NAMES (bash 3.2 compatible — no associative arrays).
     # Names rather than directories, because a package need not be named after its
-    # folder — dravr-embacle ships a package called `embacle` — and `cargo -p` wants
+    # folder — a crates/core directory may hold a package called `mirroir-core` — and `cargo -p` wants
     # the name.
     CHANGED_PKGS=""
     add_pkg() {
@@ -364,9 +400,9 @@ if [ "$IS_WORKSPACE" = true ]; then
                 ;;
             src/*|build.rs)
                 # The workspace root is often a package in its own right, with sources
-                # in src/ rather than crates/. Nine dravr repos are shaped this way, so
-                # scanning only crates/ reported "no crate changes detected" and skipped
-                # clippy entirely for real code changes — a gate that reads as passing.
+                # in src/ rather than crates/. Scanning only crates/ would report "no
+                # crate changes detected" and skip clippy for real code changes — a gate
+                # that reads as passing.
                 add_pkg "$(pkg_name_of "$PROJECT_ROOT/Cargo.toml")"
                 ;;
         esac

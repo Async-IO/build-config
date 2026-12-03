@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
+# Copyright (c) 2026 Async-IO.org
 # ABOUTME: Tests satellite-pre-push-validate.sh by making every tier fire on a throwaway cargo crate
-# ABOUTME: Also proves hooks/pre-push accepts the marker it writes; no network, no dependencies
+# ABOUTME: Also a workspace in a subdirectory (SATELLITE_CARGO_DIR) and the pre-push marker; no network
 
 set -u
 
@@ -27,14 +27,14 @@ unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GI
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$TMP/gitconfig"
 printf '[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n[user]\n\tname = Ada Human\n\temail = ada@example.com\n' > "$GIT_CONFIG_GLOBAL"
 export CARGO_TARGET_DIR="$TMP/target" CARGO_INCREMENTAL=0
-unset SATELLITE_FEATURES PROJECT_ROOT
+unset SATELLITE_FEATURES SATELLITE_CARGO_DIR PROJECT_ROOT
 
-# --- a satellite-shaped crate: pinned toolchain, one feature, three tests ---
+# --- a Rust repo's crate: pinned toolchain, one feature, three tests ---
 REPO="$TMP/sat"
 mkdir -p "$REPO/src" "$REPO/tests" "$REPO/scripts/ci"
 cd "$REPO" || exit 1
 git init -q .
-# The fleet pin itself, so the fixture builds with what every satellite builds with.
+# The shared pin itself, so the fixture builds with what every repo builds with.
 cp "$HERE/../cargo/rust-toolchain.toml" rust-toolchain.toml
 cat > Cargo.toml <<'EOF'
 [package]
@@ -84,7 +84,7 @@ fn doubles() {
     assert_eq!(fixture::double(21), 42);
 }
 EOF
-# The wrapper every satellite carries, pointing at this checkout's gate instead of .build.
+# The wrapper every repo carries, pointing at this checkout's gate instead of .build.
 cat > scripts/ci/pre-push-validate.sh <<EOF
 #!/bin/bash
 cd "\$(git rev-parse --show-toplevel)" || exit 1
@@ -180,6 +180,59 @@ printf '#!/bin/sh\necho "cargo 1.96.0 (fixture)"\n' > "$TMP/oldcargo/cargo" && c
 OUT=$(PATH="$TMP/oldcargo:$PATH" bash scripts/ci/pre-push-validate.sh 2>&1); ST=$?
 check "refuses cargo 1.96" 1 "$ST"
 says "names build.warnings" "$OUT" "predates build.warnings"
+
+# 12. a Cargo workspace in a subdirectory: SATELLITE_CARGO_DIR names it
+echo "satellite pre-push gate, workspace in runner/"
+MIXED="$TMP/mixed"
+mkdir -p "$MIXED/runner" "$MIXED/Sources/App" "$MIXED/scripts/ci"
+cp -R "$REPO/src" "$REPO/tests" "$REPO/Cargo.toml" "$MIXED/runner/"
+# rustup reads the toolchain file where cargo runs, so the only copy sits in runner/;
+# the root deliberately has none, and no Cargo.toml.
+cp "$HERE/../cargo/rust-toolchain.toml" "$MIXED/runner/rust-toolchain.toml"
+printf 'let x = 1\n' > "$MIXED/Sources/App/Main.swift"
+cat > "$MIXED/scripts/ci/pre-push-validate.sh" <<EOF
+#!/bin/bash
+cd "\$(git rev-parse --show-toplevel)" || exit 1
+SATELLITE_CARGO_DIR=runner exec bash "$GATE" "\$@"
+EOF
+chmod +x "$MIXED/scripts/ci/pre-push-validate.sh"
+cd "$MIXED" || exit 1
+git init -q . && git add -A && git commit -qm "mixed fixture" || { echo "setup failed"; exit 1; }
+MARKER="$MIXED/.git/validation-passed"
+
+gate
+check "passes a clean workspace in runner/" 0 "$ST"
+says "names the workspace it validates" "$OUT" "cargo workspace: runner"
+says "validate.sh scans the workspace" "$OUT" "Cargo workspace: runner"
+says "and its toolchain copy in runner/" "$OUT" "Rust toolchain pinned to"
+says "the workspace's tests run" "$OUT" "Tests OK: 3 passed"
+read -r M_TIME M_SHA < "$MARKER" 2>/dev/null || { M_TIME=""; M_SHA=""; }
+[ "$M_SHA" = "$(git rev-parse HEAD)" ] && ok "the marker lands in the repository's git dir and names HEAD" || bad "marker names '$M_SHA'"
+hook
+check "pre-push admits that marker" 0 "$HST"
+
+printf '\n/// First element.\n#[must_use]\npub fn first(v: &[u32]) -> u32 {\n    *v.first().unwrap()\n}\n' >> runner/src/lib.rs
+gate
+check "refuses an .unwrap() planted in runner/src" 1 "$ST"
+says "through the architectural tier" "$OUT" "BLOCKED: architectural validation failed."
+[ -f "$MARKER" ] && bad "a refused run left a marker" || ok "and leaves no marker"
+reset
+
+printf '\npub const fn  spaced ( ) -> u32 { 1 }\n' >> runner/src/lib.rs
+gate
+check "runs fmt in runner/" 1 "$ST"
+says "names the fmt tier" "$OUT" "BLOCKED: code is not formatted."
+reset
+
+OUT=$(SATELLITE_CARGO_DIR=nowhere bash "$GATE" 2>&1); ST=$?
+check "refuses a SATELLITE_CARGO_DIR with no Cargo.toml" 1 "$ST"
+says "and names it" "$OUT" "SATELLITE_CARGO_DIR=nowhere has no Cargo.toml"
+OUT=$(bash "$GATE" 2>&1); ST=$?
+check "without SATELLITE_CARGO_DIR the root, which has no Cargo.toml, is refused" 1 "$ST"
+says "naming the default" "$OUT" "SATELLITE_CARGO_DIR=. has no Cargo.toml"
+OUT=$(SATELLITE_CARGO_DIR="$MIXED/runner" bash "$GATE" 2>&1); ST=$?
+check "refuses an absolute SATELLITE_CARGO_DIR" 1 "$ST"
+says "saying it must be relative" "$OUT" "must be relative to the repository root"
 
 echo ""
 echo "$PASS passed, $FAIL failed"

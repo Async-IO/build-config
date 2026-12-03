@@ -1,0 +1,9 @@
+Async-IO build-config
+Copyright (c) 2026 Async-IO.org
+
+Derived from dravr-ai/dravr-build-config (https://github.com/dravr-ai/dravr-build-config)
+at commit 448bed2, Copyright (c) 2026 dravr.ai, licensed MIT OR Apache-2.0. The files
+carried over keep that SPDX license identifier.
+
+vendor/llm-registre is the public llm-registre tool (https://github.com/dravr-ai/llm-registre),
+Apache-2.0, included as a git submodule.

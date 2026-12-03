@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Copyright (c) 2026 dravr.ai
-# ABOUTME: Tests pre-push's shared-validation tier — a failure blocks with the full output, a pass shows its warnings
+# Copyright (c) 2026 Async-IO.org
+# ABOUTME: Tests pre-push's shared-validation tier, its gated paths and its validated paths (the marker's scope)
 # ABOUTME: Real pushes against a throwaway bare remote, with a stand-in validate.sh; no network
 
 set -u
@@ -74,13 +74,13 @@ check "a failure blocks the push" 1 "$RC"
 says "and replays the full output" "$OUT" "Found 1 problematic .unwrap() calls"
 says "with the block line" "$OUT" "BLOCKED: Architectural validation failed"
 
-# The Rust toolchain pin has copies outside .rs and workflows (carnet#1124): a push that
+# The Rust toolchain pin has copies outside .rs and workflows: a push that
 # moves only a Dockerfile's FROM rust: tag or a composite action's pin runs the tier too.
 push_file() { # <path> — commits one change to <path> and pushes it through a failing stub
     # From the remote's tip: the blocked pushes above left workflow commits unpushed,
     # and a push carrying them would run the tier whatever this change is.
     git reset -q --hard origin/main
-    printf '❌ Found 1 Rust toolchain pin(s) that are not the fleet pin\n' > .build/validation/stub-out
+    printf '❌ Found 1 Rust toolchain pin(s) that are not the shared pin\n' > .build/validation/stub-out
     printf '1\n' > .build/validation/stub-rc
     n=$((n + 1))
     mkdir -p "$(dirname "$1")" && printf '# change %s\n' "$n" >> "$1"
@@ -89,7 +89,7 @@ push_file() { # <path> — commits one change to <path> and pushes it through a 
 }
 push_file docker/server/Dockerfile
 check "a Dockerfile-only push runs the shared tier" 1 "$RC"
-says "and blocks on its failure" "$OUT" "not the fleet pin"
+says "and blocks on its failure" "$OUT" "not the shared pin"
 push_file .github/actions/rust-setup/action.yml
 check "a composite-action-only push runs the shared tier" 1 "$RC"
 
@@ -175,6 +175,70 @@ rm -rf "$GATED" && ln -s missing "$GATED"
 [ -n "$(git log origin/main..HEAD --format=%h)" ] || bad "setup: the dangling-link push has a commit to push"
 OUT=$(git -c core.hooksPath="$HOOKS" push origin main 2>&1); RC=$?
 gated "a dangling gated-paths link gates every push"
+
+# scripts/ci/pre-push-validated-paths: a repo whose gate covers only runner/ needs no
+# marker for a push that leaves runner/ alone. Still on the marker gate with no marker.
+echo "pre-push: validated paths"
+rm -f "$GATED"
+VALIDATED=scripts/ci/pre-push-validated-paths
+push_code() { # <path> [validated-paths content] — the file stays untracked, so only <path> is pushed
+    git reset -q --hard origin/main
+    rm -rf "$VALIDATED"
+    [ $# -lt 2 ] || printf '%b' "$2" > "$VALIDATED"
+    n=$((n + 1))
+    mkdir -p "$(dirname "$1")" && printf '// change %s\n' "$n" >> "$1"
+    git add "$1" && git -c core.hooksPath="$TMP/none" commit -qm "feat: change $n"
+    OUT=$(git -c core.hooksPath="$HOOKS" push origin main 2>&1); RC=$?
+}
+push_code Sources/App/Main.swift
+gated "with no file, every non-inert push meets the marker gate"
+push_code Sources/App/Main.swift '^runner/\n'
+check "a push outside the validated paths needs no marker" 0 "$RC"
+says "and says why" "$OUT" "no path scripts/ci/pre-push-validated-paths names changed"
+lacks "without claiming a validation it did not run" "$OUT" "Validation marker OK"
+push_code runner/src/lib.rs '^runner/\n'
+gated "a push inside the validated paths meets the marker gate"
+push_code Sources/App/Main.swift '# the Cargo workspace\n\n^runner/\n^\\.build$'
+check "comments and blank lines are read as in gated paths" 0 "$RC"
+push_code Sources/App/Main.swift '# only a comment\n'
+gated "a file with no pattern gates every push"
+says "and says so" "$OUT" "names no path"
+push_code Sources/App/Main.swift '[\n'
+gated "an invalid pattern gates every push"
+says "and names the file" "$OUT" "pre-push-validated-paths holds a pattern grep rejects"
+push_code README.md '^runner/\n'
+check "a docs-only push stays inert before the validated paths are read" 0 "$RC"
+lacks "  …through the inert exit" "$OUT" "pre-push-validated-paths"
+
+push_scope() { # <desc> <git command…> — commits what the command stages with ^runner/ validated
+    git reset -q --hard origin/main && rm -rf "$VALIDATED" && printf '^runner/\n' > "$VALIDATED"
+    local desc=$1; shift
+    "$@" && git -c core.hooksPath="$TMP/none" commit -qm "feat: $desc"
+    OUT=$(git -c core.hooksPath="$HOOKS" push origin main 2>&1); RC=$?
+    gated "$desc"
+}
+seed_runner() {
+    git reset -q --hard origin/main && rm -rf "$VALIDATED"
+    mkdir -p runner/src && printf 'pub fn a() {}\n' > runner/src/lib.rs
+    git add runner && git -c core.hooksPath="$TMP/none" commit -qm "feat: seed runner"
+    printf '%s %s\n' "$(date +%s)" "$(git rev-parse HEAD)" > "$(git rev-parse --git-dir)/validation-passed"
+    git -c core.hooksPath="$HOOKS" push -q origin main >/dev/null 2>&1 || bad "setup: could not push the runner seed"
+    rm -f "$(git rev-parse --git-dir)/validation-passed"
+}
+seed_runner
+edit_mixed() { printf 'x\n' >> runner/src/lib.rs; mkdir -p Sources; printf 'x\n' >> Sources/b.swift; git add runner Sources; }
+push_scope "a validated file beside an unvalidated one meets the marker gate" edit_mixed
+push_scope "a validated file moved out of its path meets the marker gate" git mv runner/src/lib.rs lib.rs
+push_scope "a validated file deleted meets the marker gate" git rm -q runner/src/lib.rs
+
+git reset -q --hard origin/main
+rm -rf "$VALIDATED" && mkdir "$VALIDATED"
+printf '// change\n' >> Sources/App/Main.swift 2>/dev/null || { mkdir -p Sources/App; printf '// change\n' > Sources/App/Main.swift; }
+git add Sources && git -c core.hooksPath="$TMP/none" commit -qm "feat: unreadable scope"
+OUT=$(git -c core.hooksPath="$HOOKS" push origin main 2>&1); RC=$?
+gated "an unreadable validated-paths file gates every push"
+says "and says so" "$OUT" "cannot read"
+rm -rf "$VALIDATED"
 
 echo
 echo "$PASS passed, $FAIL failed"

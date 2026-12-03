@@ -1,14 +1,14 @@
 <!--
 SPDX-License-Identifier: MIT OR Apache-2.0
-Copyright (c) 2026 dravr.ai
-ABOUTME: Shared architectural discipline rules for all dravr-* repos
+Copyright (c) 2026 Async-IO.org
+ABOUTME: Shared architectural discipline rules for the Async-IO repositories
 ABOUTME: Imported, never copied: each repo's CLAUDE.md carries `@.build/docs/AGENTS_DISCIPLINE.md`
 -->
 
 # Shared Architectural Discipline (canonical)
 
 This file is the **single source of truth** for session startup, architectural
-discipline, and pushback rules across all dravr-* repositories. A repo imports it, so a
+discipline, and pushback rules across the Async-IO repositories. A repo imports it, so a
 change here reaches every repo with its next `.build` bump; a copied block stops being
 the source the moment it is pasted. Its `CLAUDE.md` (or the `AGENTS.md` it links to)
 carries one line:
@@ -46,7 +46,8 @@ git status
 **If any workflow on main has been red for 2+ runs, STOP and surface it to the user** before starting the requested task. Ask: "Should I investigate CI before doing X?"
 
 The canonical hooks/validation live in the `.build/` git submodule from
-https://github.com/dravr-ai/dravr-build-config — never use a local `.githooks/`.
+https://github.com/Async-IO/build-config — never use a local `.githooks/`. A check only one
+repo needs goes in its `scripts/ci/pre-commit-local.sh`, which the shared pre-commit runs.
 
 ## Architectural Discipline
 
@@ -59,7 +60,7 @@ Before adding a new abstraction (registry, manager, factory, handler, schema mod
 ### No Orphan Migrations
 If you introduce a "v2" of something:
 - Migrate ALL callers in the same session, OR
-- Register what is left: a `LIMITATION(registre#<n>):` marker naming the unfinished item, backed by an issue in the private dravr-ai/dravr-carnet tracker (the `register-limitation` skill)
+- Register what is left: a `LIMITATION(registre#<n>):` marker naming the unfinished item, backed by an issue in the private tracker the repo's `registre.toml` names (the `register-limitation` skill)
 - NEVER leave "for compat" code without a tracked deletion date
 
 ### When Adding, Remove
@@ -89,8 +90,8 @@ Default behavior is to complete the requested task. These triggers override that
 
 ## Working an Issue in the Register
 
-Two humans run many Claude Code sessions at once against one private register, so an issue
-must say who holds it and which session. The `carnet` skill (`.claude/skills/carnet/carnet.sh`)
+Many Claude Code sessions run at once against one private register, so an issue must say
+who holds it and which session. The `carnet` skill (`.claude/skills/carnet/carnet.sh`)
 is the only path into the tracker — never `gh issue` by hand.
 
 1. **Claim before the first edit — the hooks do it without you.** Any issue a prompt named is

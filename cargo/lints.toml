@@ -1,5 +1,5 @@
-# Dravr Canonical Lint Configuration
-# Source: dravr-build-config/cargo/lints.toml
+# Async-IO Canonical Lint Configuration
+# Source: Async-IO/build-config cargo/lints.toml
 # Copy into your Cargo.toml [workspace.lints.clippy] or [lints.clippy]
 # Your project may ADD stricter rules but NEVER weaken these.
 

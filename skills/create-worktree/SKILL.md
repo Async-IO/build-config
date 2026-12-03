@@ -17,8 +17,8 @@ Creates a new git worktree with a feature branch, ready to commit and push: the 
 submodule checked out (without it the git hooks silently do not run), the untracked
 environment files copied, and the worktree stamped as this session's.
 
-Shared from `dravr-build-config` (`.build/skills/create-worktree`), so it behaves the same in
-every dravr repo.
+Shared from `Async-IO/build-config` (`.build/skills/create-worktree`), so it behaves the same
+in every Async-IO repository.
 
 ## Usage
 ```bash
@@ -36,17 +36,17 @@ every dravr repo.
 5. Runs `direnv allow` when it copied an `.envrc` and direnv is installed
 
 ## Worktree layout
-`<prefix>` is the main worktree's directory name, so `dravr-cageux` on branch
-`fix/login` gets `../dravr-cageux-fix-login`. A repo whose existing worktrees follow
+`<prefix>` is the main worktree's directory name, so `mirroir-relay` on branch
+`fix/login` gets `../mirroir-relay-fix-login`. A repo whose existing worktrees follow
 another name commits `.claude/worktree.conf` with a `prefix` key:
 
 ```
 # Feature worktrees are <parent of the main worktree>/<prefix>-<branch>.
-prefix = pierre_mcp_server
+prefix = mirroir-mcp
 ```
 
-dravr-platform carries exactly that: its worktrees predate the rename and carry the old name
-on every machine. `merge-and-cleanup.sh` reads the same file, so a branch named on its command
+A checkout cloned under another directory name (`iphone-mirroir-mcp` for `mirroir-mcp`) sets
+it when its worktrees should carry the repository's name. `merge-and-cleanup.sh` reads the same file, so a branch named on its command
 line resolves to the same directory. A prefix must be one plain directory name
 (`A-Z a-z 0-9 . _ -`); anything else is refused.
 

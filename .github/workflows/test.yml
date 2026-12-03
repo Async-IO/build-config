@@ -1,5 +1,6 @@
-# ABOUTME: Tests the shared tooling on every push — shell syntax, shellcheck, the hook guards, the worktree skills, the satellite gate, the reusable workflows
+# ABOUTME: Tests the shared tooling on every push — every test script in the repo, shellcheck on every shell script, actionlint
 # ABOUTME: No token and no repo state touched; only the toolchain and ripgrep installs reach the network
+
 name: test
 
 on:
@@ -8,6 +9,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: test-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   shell:
@@ -18,44 +23,56 @@ jobs:
       - name: Syntax of every shell script
         run: |
           set -euo pipefail
-          find . -path ./vendor -prune -o -name '*.sh' -print0 | xargs -0 -n1 bash -n
+          git ls-files -z '*.sh' | xargs -0 -n1 bash -n
           for f in hooks/pre-commit hooks/commit-msg hooks/pre-push; do bash -n "$f"; done
-      - name: shellcheck the hooks
-        run: shellcheck -x -S warning hooks/pre-commit hooks/commit-msg hooks/pre-push hooks/ai-attribution.sh hooks/test-attribution.sh hooks/test-pre-push.sh
-      - name: pre-commit submodule guard
+      - name: shellcheck every shell script and hook
+        run: |
+          set -euo pipefail
+          git ls-files -z '*.sh' | xargs -0 shellcheck -x -S warning hooks/pre-commit hooks/commit-msg hooks/pre-push
+      # A test script nobody runs is a test that never fails. Every test-*.sh and *.test.sh
+      # the repo tracks must be run by a `bash <path>` step below; test-module-lines.sh is
+      # the filter validate.sh uses, not a test.
+      - name: Every test script in the repo is run by this workflow
+        run: |
+          set -euo pipefail
+          missing=0
+          while IFS= read -r script; do
+            if ! grep -qE "run: bash ${script}\$" .github/workflows/test.yml; then
+              echo "::error file=${script}::${script} is not run by .github/workflows/test.yml"
+              missing=1
+            fi
+          done < <(git ls-files | grep -E '(^|/)test-[^/]*\.sh$|\.test\.sh$' | grep -vx 'validation/test-module-lines.sh')
+          exit "${missing}"
+      - name: pre-commit guards (submodule rewind, license and ABOUTME headers, backups, repo-local extension)
         run: bash hooks/test-pre-commit.sh
+      - name: commit-msg format (conventional subject, length, blank line 2, 2-line cap)
+        run: bash hooks/test-commit-msg.sh
       - name: AI attribution guards (commit-msg, pre-push)
         run: bash hooks/test-attribution.sh
-      - name: pre-push's shared-validation tier (block on failure, warnings on a pass)
+      - name: pre-push's shared-validation tier, gated paths and validated paths
         run: bash hooks/test-pre-push.sh
       # Every consumer runs these through its .claude/skills links, so a refusal that
       # stops firing here stops firing in all of them.
-      - name: shellcheck the shared skills and the bootstrap
-        run: |
-          shellcheck -x -S warning ci/bootstrap-repo.sh ci/savoir.sh ci/savoir.test.sh skills/lib/worktree.sh \
-            skills/create-worktree/create-worktree.sh skills/finish-worktree/finish-worktree.sh \
-            skills/finish-worktree/merge-and-cleanup.sh skills/finish-worktree/prune-stale-branches.sh \
-            skills/test-worktree-skills.sh
       - name: worktree skills (create, finish, merge-and-cleanup, prune)
         run: bash skills/test-worktree-skills.sh
       - name: private agent knowledge sync (savoir.sh, bootstrap, create-worktree)
         run: bash ci/savoir.test.sh
 
-  # Every satellite's pre-push gate is validation/satellite-pre-push-validate.sh, so a
-  # tier that stops firing here stops firing in all of them. The test builds a
-  # dependency-free crate on the toolchain the satellites pin.
+  # Every Rust repository's pre-push gate is validation/satellite-pre-push-validate.sh,
+  # so a tier that stops firing here stops firing in all of them. The test builds a
+  # dependency-free crate, at the root and in a subdirectory, on the shared pin.
   satellite-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: dtolnay/rust-toolchain@1.100.0
         with:
           components: clippy, rustfmt
       - name: Install ripgrep
         run: sudo apt-get install -y ripgrep
-      - name: shellcheck the gate and its test
-        run: shellcheck -x -S warning validation/satellite-pre-push-validate.sh validation/test-satellite-pre-push-validate.sh
       - name: satellite pre-push gate
         run: bash validation/test-satellite-pre-push-validate.sh
 
@@ -69,19 +86,19 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Install ripgrep
         run: sudo apt-get install -y ripgrep
-      - name: shellcheck the filter and the tests
-        run: shellcheck -x -S warning validation/validate.sh validation/test-module-lines.sh validation/test-test-module-lines.sh validation/test-validate.sh
       - name: test-module filter and validate.sh scans
         run: bash validation/test-test-module-lines.sh
       - name: validate.sh's own rules
         run: bash validation/test-validate.sh
 
-  # release-crate.yml and notify-release.yml are called at @main by every satellite's
-  # release, so a broken expression or script here breaks thirteen releases at once.
-  # actionlint checks the workflow syntax, the expressions and, through shellcheck,
-  # every run: block.
+  # release-crate.yml and notify-release.yml are called at @main by every releasing
+  # repository, so a broken expression or script here breaks each of their releases at
+  # once. actionlint checks the workflow syntax, the expressions and, through
+  # shellcheck, every run: block.
   workflows:
     runs-on: ubuntu-latest
     timeout-minutes: 5

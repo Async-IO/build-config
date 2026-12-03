@@ -1,2 +1,2 @@
-# Dravr shared rustfmt configuration
+# Async-IO shared rustfmt configuration
 edition = "2021"
