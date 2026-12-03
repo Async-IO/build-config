@@ -29,7 +29,7 @@ crate() { # <dir> <license, or empty for none> — a dependency-free crate, so n
     echo 'pub fn probe() {}' > "$TMP/$1/src/lib.rs"
 }
 deny() { # <dir> <config> — sets OUT and RC
-    OUT=$(cd "$TMP/$1" && cargo deny --offline check --config "$2" bans licenses sources 2>&1); RC=$?
+    OUT=$(cd "$TMP/$1" && cargo deny --color never --offline check --config "$2" bans licenses sources 2>&1); RC=$?
 }
 
 crate mit MIT
