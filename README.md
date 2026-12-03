@@ -163,21 +163,43 @@ rm -rf .build "$(git rev-parse --git-dir)/modules/.build"
 git submodule add "$URL" .asyncio     # writes submodule..asyncio.url and .active
 git -C .asyncio checkout -q <build-config commit>   # one that has ci/mount.sh
 git add .asyncio
+```
+
+Then arm the hooks from the new mount. This is a separate step because of what it writes
+(see below):
+
+```bash
 bash .asyncio/ci/bootstrap-repo.sh    # core.hooksPath=.asyncio/hooks, shared skill links
 ```
 
 Then replace `.build` with `.asyncio` in the files that spell the mount: the `SessionStart`
 command, `@.build/docs/AGENTS_DISCIPLINE.md` imports, `clippy.toml`/`rustfmt.toml` links,
 `.claude/skills` links, workflow steps, `scripts/ci/pre-push-validate.sh`,
-`scripts/ci/pre-push-validated-paths`, and `.gitignore`/`.dockerignore` entries. A private
+`scripts/ci/pre-push-validated-paths`, and any `.dockerignore` entry. A private
 `.savoir/<repo>/skills` link into the mount changes from `../../../.build/skills/<skill>` to
-`../../../.asyncio/skills/<skill>`.
+`../../../.asyncio/skills/<skill>`. `.gitignore` is the exception: a repository whose build
+tool writes to `.build` (SwiftPM) keeps, or puts back, its `.build/` line, and no
+repository ignores `.asyncio`.
 
-`.git/config` is shared by every worktree of a repository. The move removes
-`submodule..build.url` and `submodule..build.active`, adds `submodule..asyncio.url` and
-`submodule..asyncio.active`, and sets `core.hooksPath` to `.asyncio/hooks`; nothing else
-changes. Another checkout that takes the commit keeps its old `.build` directory, untracked:
-the next session's bootstrap reports it as `PREVIOUS MOUNT`, and
+`.git/config` is shared by every worktree of a repository, so each write reaches them all:
+
+| Step | What it writes to `.git/config` |
+|---|---|
+| `git submodule deinit -f .build` | removes `submodule..build.url` and `submodule..build.active` |
+| `git submodule add … .asyncio` | adds `submodule..asyncio.url` and `submodule..asyncio.active` |
+| `bootstrap-repo.sh` | sets `core.hooksPath=.asyncio/hooks`; sets `submodule.recurse`, `fetch.recurseSubmodules` and `push.recurseSubmodules` when they are not already as the table above gives them |
+
+`core.hooksPath` is the one that matters to the other worktrees: from that moment a checkout
+whose commit has no `.asyncio` (the main checkout, until the move is merged) runs no hook,
+and one still on `.build/hooks` did until then. Run the bootstrap step when the other
+checkouts can follow, and expect their next session to print `NO GIT HOOK RUNS` until they do.
+
+`git mv .build .asyncio` also moves the checkout, and writes nothing to `.git/config`, but
+the submodule keeps the name `.build` in `.gitmodules`, in `submodule..build.*` and in
+`modules/.build`; the steps above leave no trace of the old name.
+
+Another checkout that takes the commit keeps its old `.build` directory, untracked: the next
+session's bootstrap reports it as `PREVIOUS MOUNT`, and
 `rm -rf .build "$(git rev-parse --git-dir)/modules/.build"` removes it (in a SwiftPM
 repository that also removes the build output, which the next build recreates).
 

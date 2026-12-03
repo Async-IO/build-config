@@ -148,7 +148,8 @@ CHANGED_FILES=$(git diff --name-only "$BASE_REF" HEAD 2>/dev/null || echo "")
 # of "things that matter" silently stops covering whatever gets added next.
 # The .asyncio gitlink is here because bumping the shared build config changes the
 # rules a future push is measured against, never the code in this one.
-MOUNT_RE=$(printf '%s' "$MOUNT" | sed 's/[][\.*^$+?(){}|/]/\\&/g')
+# The mount as a pattern: its dots must not match any character.
+MOUNT_RE=$(printf '%s' "$MOUNT" | sed 's/[][\.*^$+?(){}|]/\\&/g')
 INERT_RE='\.md$|^\.claude/|^'"$MOUNT_RE"'$|^\.gitignore$|^LICENSE'
 
 # A repo whose pre-push-validate.sh does read some of those paths (prompts kept as
@@ -304,7 +305,7 @@ RUST_CHANGE_RE='\.rs$|(^|/)Cargo\.(toml|lock)$|(^|/)(clippy|rustfmt|rust-toolcha
 # and so does a bare .asyncio bump: that is how a new shared pin reaches a repo. The regex
 # over-matches by design; a needless half-second beats a missed violation.
 # validate.sh is the one beside this hook, wherever the consumer mounted build-config.
-ARCH_VALIDATE="$HOOK_DIR/../validation/validate.sh"
+ARCH_VALIDATE="$(cd "$HOOK_DIR/.." && pwd -P)/validation/validate.sh"
 VALIDATION_CHANGE_RE="$RUST_CHANGE_RE"'|^\.github/(workflows|actions)/|(^|/)[^/]*[Dd]ockerfile[^/]*$|^'"$MOUNT_RE"'$|(^|/)(validation-patterns\.local|ignored-tests-allowlist|registre)\.toml$|(^|/)feature-phases\.ya?ml$|\.(test|spec)\.[jt]sx?$'
 
 if [ ! -f "$ARCH_VALIDATE" ]; then

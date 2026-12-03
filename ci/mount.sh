@@ -30,8 +30,3 @@ build_config_mount() {
         *) printf '%s\n' "$BUILD_CONFIG_DEFAULT_MOUNT" ;;
     esac
 }
-
-# The mount as an extended regex matching exactly that path.
-build_config_mount_regex() {
-    build_config_mount "$@" | sed 's/[][\.*^$+?(){}|/]/\\&/g'
-}

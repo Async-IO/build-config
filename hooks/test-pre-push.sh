@@ -49,7 +49,8 @@ printf '.asyncio/\n' > .gitignore
 mkdir -p .asyncio/hooks .asyncio/ci
 cp "$SRC"/hooks/pre-push "$SRC"/hooks/commit-msg "$SRC"/hooks/pre-commit "$SRC"/hooks/ai-attribution.sh .asyncio/hooks/
 cp "$SRC"/ci/mount.sh .asyncio/ci/
-HOOKS="$TMP/repo/.asyncio/hooks"
+# Relative, as bootstrap-repo.sh sets it in every consumer.
+HOOKS=.asyncio/hooks
 git add Cargo.toml .gitignore && git -c core.hooksPath="$TMP/none" commit -qm "chore: seed"
 git -c core.hooksPath="$TMP/none" push -q origin main 2>/dev/null
 
@@ -245,6 +246,21 @@ OUT=$(git -c core.hooksPath="$HOOKS" push origin main 2>&1); RC=$?
 gated "an unreadable validated-paths file gates every push"
 says "and says so" "$OUT" "cannot read"
 rm -rf "$VALIDATED"
+
+# The mount's gitlink is inert: a bump changes the rules a later push is measured
+# against, never the code in this one. The pattern is built from the mount's name, so
+# its dot must stay a dot. Still on the marker gate with no marker.
+echo "pre-push: the mount's gitlink"
+git reset -q --hard origin/main
+git update-index --add --cacheinfo "160000,$(git rev-parse HEAD),.asyncio"
+git -c core.hooksPath="$TMP/none" commit -qm "chore: bump the mount"
+OUT=$(git -c core.hooksPath="$HOOKS" push origin main 2>&1); RC=$?
+check "a push that only moves the mount's gitlink is inert" 0 "$RC"
+lacks "and meets no marker gate" "$OUT" "No validation marker found"
+printf 'x\n' > xasyncio
+git add xasyncio && git -c core.hooksPath="$TMP/none" commit -qm "feat: a file named like the mount"
+OUT=$(git -c core.hooksPath="$HOOKS" push origin main 2>&1); RC=$?
+gated "a file whose name differs from the mount by its first character is not"
 
 echo
 echo "$PASS passed, $FAIL failed"

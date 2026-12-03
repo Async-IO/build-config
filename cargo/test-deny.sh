@@ -22,9 +22,10 @@ if ! cargo deny --version >/dev/null 2>&1; then
 fi
 echo "cargo/deny.toml on $(cargo deny --version)"
 
-crate() { # <dir> <license> — a dependency-free crate, so nothing is fetched
+crate() { # <dir> <license, or empty for none> — a dependency-free crate, so nothing is fetched
     mkdir -p "$TMP/$1/src"
-    printf '[package]\nname = "deny-probe"\nversion = "0.1.0"\nedition = "2024"\nlicense = "%s"\npublish = false\n' "$2" > "$TMP/$1/Cargo.toml"
+    printf '[package]\nname = "deny-probe"\nversion = "0.1.0"\nedition = "2024"\npublish = false\n' > "$TMP/$1/Cargo.toml"
+    [ -z "$2" ] || printf 'license = "%s"\n' "$2" >> "$TMP/$1/Cargo.toml"
     echo 'pub fn probe() {}' > "$TMP/$1/src/lib.rs"
 }
 deny() { # <dir> <config> — sets OUT and RC
@@ -39,6 +40,10 @@ case "$OUT" in *"failed to deserialize config"*) bad "cargo-deny could not read 
 crate gpl GPL-3.0-only
 deny gpl "$CONFIG"
 if [ "$RC" != 0 ] && printf '%s' "$OUT" | grep -q 'licenses FAILED'; then ok "a license outside the allow list is denied"; else bad "a GPL crate passed (exit $RC): $OUT"; fi
+
+crate bare ""
+deny bare "$CONFIG"
+if [ "$RC" != 0 ] && printf '%s' "$OUT" | grep -q 'licenses FAILED'; then ok "a crate with no license is denied"; else bad "an unlicensed crate passed (exit $RC): $OUT"; fi
 
 # The offline run above is a real load test only while cargo-deny reads [advisories]
 # on a run that checks none: a severity where it expects a scope must fail it.
