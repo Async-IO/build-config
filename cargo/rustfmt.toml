@@ -1,2 +1,3 @@
 # Async-IO shared rustfmt configuration
-edition = "2021"
+# The edition every Async-IO crate declares; rustfmt run outside cargo reads it here.
+edition = "2024"

@@ -7,7 +7,7 @@
 # dtolnay/rust-toolchain ref and toolchain: input under .github/, each Dockerfile's
 # FROM rust: tag, and any Cargo rust-version above it.
 #
-# A bump: change channel here, land it, then move each repo's .build and its copies
+# A bump: change channel here, land it, then move each repo's .asyncio and its copies
 # together. The README's "Rust toolchain pin" section lists the steps.
 [toolchain]
 channel = "1.100.0"

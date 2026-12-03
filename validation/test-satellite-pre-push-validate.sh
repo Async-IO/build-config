@@ -40,7 +40,7 @@ cat > Cargo.toml <<'EOF'
 [package]
 name = "fixture"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 publish = false
 
 [features]
@@ -84,7 +84,7 @@ fn doubles() {
     assert_eq!(fixture::double(21), 42);
 }
 EOF
-# The wrapper every repo carries, pointing at this checkout's gate instead of .build.
+# The wrapper every repo carries, pointing at this checkout's gate instead of .asyncio.
 cat > scripts/ci/pre-push-validate.sh <<EOF
 #!/bin/bash
 cd "\$(git rev-parse --show-toplevel)" || exit 1

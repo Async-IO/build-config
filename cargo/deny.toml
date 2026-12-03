@@ -1,9 +1,17 @@
 # Async-IO shared cargo-deny configuration
 # Source: Async-IO/build-config cargo/deny.toml
+#
+# Written for cargo-deny 0.19, whose version-2 [advisories] and [licenses] sections
+# have no severity switches: a vulnerability, and a crate with no license or with
+# one outside `allow`, are always denied.
+# cargo/test-deny.sh loads this file with cargo-deny on every push.
 
 [advisories]
-vulnerability = "deny"
-unmaintained = "warn"
+version = 2
+# A scope, not a severity: an unmaintained crate this workspace depends on directly
+# fails the check, one that arrives through another crate does not.
+unmaintained = "workspace"
+ignore = []
 
 [bans]
 multiple-versions = "warn"
@@ -18,8 +26,7 @@ skip = []
 skip-tree = []
 
 [licenses]
-unlicensed = "deny"
-default = "deny"
+version = 2
 allow = [
     "MIT",
     "Apache-2.0",

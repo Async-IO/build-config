@@ -1,5 +1,5 @@
 # ABOUTME: Tests the shared tooling on every push — every test script in the repo, shellcheck on every shell script, actionlint
-# ABOUTME: No token and no repo state touched; only the toolchain and ripgrep installs reach the network
+# ABOUTME: No token and no repo state touched; only the toolchain, ripgrep and cargo-deny installs reach the network
 
 name: test
 
@@ -57,6 +57,35 @@ jobs:
         run: bash skills/test-worktree-skills.sh
       - name: private agent knowledge sync (savoir.sh, bootstrap, create-worktree)
         run: bash ci/savoir.test.sh
+      # The mount directory, every warning bootstrap prints, and the SessionStart one-liner
+      # exactly as README.md publishes it.
+      - name: bootstrap-repo.sh and the SessionStart one-liner
+        run: bash ci/test-bootstrap-repo.sh
+
+  # cargo/deny.toml is read by every Rust repository's cargo-deny, and cargo-deny refuses
+  # a file holding a key it has dropped: the whole check then fails before judging one
+  # crate. The test loads the file with the pinned cargo-deny on a dependency-free crate.
+  cargo-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CARGO_DENY_VERSION: 0.19.0
+      CARGO_DENY_SHA256: 0e8c2aa59128612c90d9e09c02204e912f29a5b8d9a64671b94608cbe09e064f
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - name: Install cargo-deny
+        run: |
+          set -euo pipefail
+          archive="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+          curl -fsSL -o "${RUNNER_TEMP}/cargo-deny.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/${archive}.tar.gz"
+          echo "${CARGO_DENY_SHA256}  ${RUNNER_TEMP}/cargo-deny.tar.gz" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/cargo-deny.tar.gz" -C "${RUNNER_TEMP}"
+          install -m 0755 "${RUNNER_TEMP}/${archive}/cargo-deny" "${HOME}/.cargo/bin/cargo-deny"
+          cargo deny --version
+      - name: cargo/deny.toml loads on the pinned cargo-deny
+        run: bash cargo/test-deny.sh
 
   # Every Rust repository's pre-push gate is validation/satellite-pre-push-validate.sh,
   # so a tier that stops firing here stops firing in all of them. The test builds a
