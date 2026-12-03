@@ -17,7 +17,7 @@ Lands a feature branch the way every Async-IO repository lands everything: rebas
 the local pre-push gate, a push, CI green, then a squash merge that advances the one shared
 `main` ref, followed by cleanup of the branch and its worktree. No pull request.
 
-Shared from `Async-IO/build-config` (`.build/skills/finish-worktree`), so the same scripts run in
+Shared from `Async-IO/build-config` (`.asyncio/skills/finish-worktree`), so the same scripts run in
 every repo. Nothing in them names a repository: the GitHub repo comes from `origin`, the gate
 from whether the repo carries one, and the worktree layout from `create-worktree`'s rules.
 
@@ -38,11 +38,11 @@ onto `origin/main` (stopping on a conflict for you to resolve); runs the gate; p
 `--force-with-lease`; and saves the branch and worktree for Step 4.
 
 The gate is `scripts/ci/pre-push-validate.sh` when the repo has one — its own, or a
-wrapper around `.build/validation/satellite-pre-push-validate.sh` — and it
+wrapper around `.asyncio/validation/satellite-pre-push-validate.sh` — and it
 writes the per-commit marker the pre-push hook checks. A repo without one is validated by
-`.build/hooks/pre-push`'s inline gate during the push itself (validate.sh, then fmt and
+`.asyncio/hooks/pre-push`'s inline gate during the push itself (validate.sh, then fmt and
 clippy on the changed crates); the script says so, and refuses outright when that hook is
-not armed either (run `bash .build/ci/bootstrap-repo.sh`).
+not armed either (run `bash .asyncio/ci/bootstrap-repo.sh`).
 
 ### Step 2: Watch CI
 The script prints the exact commands for this repo. Use the first available method, and
@@ -102,7 +102,7 @@ It refuses, with the reason printed:
   branch is deleted last. Once you have landed the squash with the printed commands,
   rerun the script: it finds nothing left to merge and only cleans up.
 
-A squash that moves `.build` is validated on the new `.build`: the script runs
+A squash that moves `.asyncio` is validated on the new `.asyncio`: the script runs
 `git submodule update --init --recursive` before the gate, because a merge never moves a
 submodule checkout.
 
@@ -111,7 +111,7 @@ enforces a conventional `type(scope): subject` of at most 100 characters, a blan
 at most one line of detail after it.
 
 Cleanup: `submodule deinit` then `git worktree remove --force` (a worktree from
-`create-worktree` carries the `.build` submodule), `git branch -D` (a squash is not seen
+`create-worktree` carries the `.asyncio` submodule), `git branch -D` (a squash is not seen
 as a merge), and `git push origin --delete` last.
 
 ### Step 5: Watch main

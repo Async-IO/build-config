@@ -44,6 +44,9 @@ export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o ConnectTimeout=8 -o BatchMode=
 
 URL="${SAVOIR_URL:-git@github.com:Async-IO/savoir.git}"
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+# shellcheck source=ci/mount.sh
+. "$(dirname "${BASH_SOURCE[0]}")/mount.sh"
+MOUNT=$(build_config_mount "$REPO_ROOT")
 DEST="$REPO_ROOT/.savoir"
 
 grep -qxE '/?\.savoir/?' "$REPO_ROOT/.gitignore" 2>/dev/null || exit 0
@@ -52,7 +55,7 @@ absent() {
     echo "⚠️  AGENT KNOWLEDGE ABSENT — $1"
     echo "   This repo's private rules, skills and subagents are missing from this session."
     echo "   Local: git clone git@github.com:Async-IO/savoir.git .savoir"
-    echo "   Cloud: attach Async-IO/savoir to the session, then: bash .build/ci/savoir.sh sync"
+    echo "   Cloud: attach Async-IO/savoir to the session, then: bash $MOUNT/ci/savoir.sh sync"
 }
 
 head_of() { git -C "$DEST" log -1 --format='%h %cs' 2>/dev/null; }

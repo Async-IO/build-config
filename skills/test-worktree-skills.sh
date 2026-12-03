@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Async-IO.org
-# ABOUTME: Tests the shared worktree skills end to end in a throwaway consumer of a throwaway .build
-# ABOUTME: Real worktrees, hooks, a .build bump and a bare origin; the repo's gate is a stub; no network
+# ABOUTME: Tests the shared worktree skills end to end in a throwaway consumer of a throwaway .asyncio
+# ABOUTME: Real worktrees, hooks, a .asyncio bump and a bare origin; the repo's gate is a stub; no network
 
 set -u
 
@@ -99,7 +99,7 @@ must git -C "$APP" init -q
 must git -C "$APP" remote add origin https://github.com/acme/widget.git
 must git -C "$APP" config "url.$ORIGIN_BARE.insteadOf" https://github.com/acme/widget.git
 
-# The repo's gate, stubbed: it logs the commit and the .build it validated, can
+# The repo's gate, stubbed: it logs the commit and the .asyncio it validated, can
 # fail, move origin/main or write into a worktree on request, and writes the
 # marker hooks/pre-push reads.
 cat > "$APP/scripts/ci/pre-push-validate.sh" <<'EOF'
@@ -108,7 +108,7 @@ cat > "$APP/scripts/ci/pre-push-validate.sh" <<'EOF'
 set -e
 cd "$(git rev-parse --show-toplevel)"
 if [ -f "$FLAGS/gate-fails" ]; then echo "stub gate: refusing on purpose"; exit 1; fi
-echo "$(git rev-parse HEAD) $(git -C .build rev-parse HEAD)" >> "$FLAGS/gate.log"
+echo "$(git rev-parse HEAD) $(git -C .asyncio rev-parse HEAD)" >> "$FLAGS/gate.log"
 if [ -f "$FLAGS/write-into" ]; then
     echo "written while the gate ran" > "$(cat "$FLAGS/write-into")"
     rm -f "$FLAGS/write-into"
@@ -130,10 +130,10 @@ echo hello > "$APP/app.txt"
 printf '.envrc\n' > "$APP/.gitignore"
 must git -C "$APP" add -A
 must git -C "$APP" commit -qm "chore: seed"
-must git -C "$APP" submodule add -q "$BUILD" .build
-must git -C "$APP" commit -qm "chore: add .build"
+must git -C "$APP" submodule add -q "$BUILD" .asyncio
+must git -C "$APP" commit -qm "chore: add .asyncio"
 
-run "$APP" bash .build/ci/bootstrap-repo.sh
+run "$APP" bash .asyncio/ci/bootstrap-repo.sh
 BOOT="$OUT"
 must git -C "$APP" add .claude
 must git -C "$APP" commit -qm "chore: link the shared skills"
@@ -160,7 +160,7 @@ OUT="$BOOT"
 says "links finish-worktree" "linked shared skill 'finish-worktree'"
 says "links create-worktree" "linked shared skill 'create-worktree'"
 lacks "does not link skills/lib, which has no SKILL.md" "'lib'"
-is "the link resolves into .build" "../../.build/skills/finish-worktree" "$(readlink "$APP/.claude/skills/finish-worktree")"
+is "the link resolves into .asyncio" "../../.asyncio/skills/finish-worktree" "$(readlink "$APP/.claude/skills/finish-worktree")"
 fails "no .claude/skills/lib entry" exists "$APP/.claude/skills/lib"
 
 # ===================================================================
@@ -171,7 +171,7 @@ check "creates a worktree through the .claude/skills link" 0
 ALPHA="$WS/widget-feature-alpha"
 says "defaults to <repo dir>-<branch, / as ->" "Worktree path: $ALPHA"
 is "the branch is checked out there" "feature/alpha" "$(git -C "$ALPHA" branch --show-current 2>/dev/null)"
-holds ".build is checked out, so the hooks run there" test -x "$ALPHA/.build/hooks/commit-msg"
+holds ".asyncio is checked out, so the hooks run there" test -x "$ALPHA/.asyncio/hooks/commit-msg"
 holds ".envrc is copied" test -f "$ALPHA/.envrc"
 fails "a .mcp.json the main worktree lacks is skipped" exists "$ALPHA/.mcp.json"
 is "direnv allow ran in the new worktree" "$ALPHA allow" "$(cat "$FLAGS/direnv.log" 2>/dev/null)"
@@ -186,11 +186,11 @@ must git -C "$APP" commit -qm "chore: keep the legacy worktree prefix"
 must git -C "$APP" push -q origin main
 rm -f "$APP/.envrc"
 
-run "$APP" ./.build/skills/create-worktree/create-worktree.sh fix/beta
-check "creates a worktree when run straight from .build" 0
+run "$APP" ./.asyncio/skills/create-worktree/create-worktree.sh fix/beta
+check "creates a worktree when run straight from .asyncio" 0
 BETA="$WS/legacy_name-fix-beta"
 says "honours the prefix in .claude/worktree.conf" "Worktree path: $BETA"
-holds "the worktree is at the override path" test -d "$BETA/.build/hooks"
+holds "the worktree is at the override path" test -d "$BETA/.asyncio/hooks"
 fails "no .envrc in the main worktree: none copied" exists "$BETA/.envrc"
 lacks "and nothing said about it" ".envrc"
 is "direnv did not run without an .envrc" "1" "$(wc -l < "$FLAGS/direnv.log" | tr -d ' ')"
@@ -220,7 +220,7 @@ check "creates feature/nogate" 0
 # MAIN in merge-and-cleanup; a helper that blurred the two would let a cleanup
 # run from a feature tree remove the wrong one, so each is read from both.
 echo "lib/worktree.sh"
-LIB="$APP/.build/skills/lib/worktree.sh"
+LIB="$APP/.asyncio/skills/lib/worktree.sh"
 lib() { # <dir> <function> [args...] — the lib's answer, standing in <dir>
     local dir="$1"; shift
     # shellcheck source=skills/lib/worktree.sh
@@ -282,11 +282,11 @@ echo "finish-worktree: rebase, gate, push"
 echo v2 >> "$BUILD/skills/finish-worktree/SKILL.md"
 must git -C "$BUILD" commit -qam "build v2"
 BUILD_V2=$(git -C "$BUILD" rev-parse HEAD)
-must git -C "$ALPHA/.build" fetch -q origin
-must git -C "$ALPHA/.build" checkout -q "$BUILD_V2"
+must git -C "$ALPHA/.asyncio" fetch -q origin
+must git -C "$ALPHA/.asyncio" checkout -q "$BUILD_V2"
 echo alpha > "$ALPHA/alpha.txt"
 echo "hello from alpha" > "$ALPHA/app.txt"
-must git -C "$ALPHA" add .build alpha.txt app.txt
+must git -C "$ALPHA" add .asyncio alpha.txt app.txt
 must git -C "$ALPHA" commit -qm "feat: alpha, on build v2"
 advance_origin side-one.txt
 
@@ -418,7 +418,7 @@ run "$APP" "$MERGE" -m "$MSG"
 check "stops with exit 2" 2
 says "names the move" "origin/main moved"
 says "prints the gate among the recovery steps" "bash scripts/ci/pre-push-validate.sh"
-is "the gate validated the squash on the .build the squash records" \
+is "the gate validated the squash on the .asyncio the squash records" \
     "$(git -C "$APP" rev-parse HEAD) $BUILD_V2" "$(tail -1 "$FLAGS/gate.log")"
 is "the squash carries exactly the message" "$MSG" "$(git -C "$APP" log -1 --format=%B)"
 holds "the worktree is kept" test -d "$ALPHA"
@@ -438,7 +438,7 @@ fails "the local branch is deleted" local_has feature/alpha
 fails "the remote branch is deleted" remote_has feature/alpha
 fails "the hand-off is removed" exists "$HANDOFF"
 holds "alpha.txt is on origin/main" git -C "$APP" cat-file -e origin/main:alpha.txt
-is "origin/main records .build v2" "$BUILD_V2" "$(git -C "$APP" rev-parse origin/main:.build)"
+is "origin/main records .asyncio v2" "$BUILD_V2" "$(git -C "$APP" rev-parse origin/main:.asyncio)"
 
 # ===================================================================
 echo "merge-and-cleanup: squash, push, cleanup in one run"
@@ -453,7 +453,7 @@ fails "nothing was pushed" remote_has fix/beta
 rm -f "$FLAGS/gate-fails"
 run "$BETA" "$FINISH"
 check "finishes fix/beta" 0
-is "the gate after the rebase ran on the .build main now records" \
+is "the gate after the rebase ran on the .asyncio main now records" \
     "$(git -C "$BETA" rev-parse HEAD) $BUILD_V2" "$(tail -1 "$FLAGS/gate.log")"
 
 ORIGIN_MAIN=$(remote_sha main)

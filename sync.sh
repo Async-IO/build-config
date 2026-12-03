@@ -7,14 +7,20 @@
 set -e
 
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-BUILD_DIR="$REPO_ROOT/.build"
+# The mount: where this script's own checkout sits when it runs from inside the
+# repository, the default directory when it installs one.
+# shellcheck source=ci/mount.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/ci/mount.sh"
+MOUNT=$(build_config_mount "$REPO_ROOT")
+BUILD_DIR="$REPO_ROOT/$MOUNT"
+cd "$REPO_ROOT"
 
-if [ -d "$BUILD_DIR" ]; then
+if [ -f "$BUILD_DIR/ci/bootstrap-repo.sh" ]; then
     echo "📦 Updating Async-IO/build-config..."
-    git submodule update --remote .build
+    git submodule update --remote "$MOUNT"
 else
     echo "📦 Installing Async-IO/build-config..."
-    git submodule add https://github.com/Async-IO/build-config .build
+    git submodule add https://github.com/Async-IO/build-config "$MOUNT"
 fi
 
 # Hooks path, submodule auto-sync config, and shared skills all live in the
@@ -24,18 +30,18 @@ bash "$BUILD_DIR/ci/bootstrap-repo.sh"
 # Symlink configs
 for cfg in clippy.toml rustfmt.toml; do
     if [ ! -L "$REPO_ROOT/$cfg" ]; then
-        ln -sf .build/cargo/$cfg "$REPO_ROOT/$cfg"
-        echo "✅ Symlinked $cfg → .build/cargo/$cfg"
+        ln -sf "$MOUNT/cargo/$cfg" "$REPO_ROOT/$cfg"
+        echo "✅ Symlinked $cfg → $MOUNT/cargo/$cfg"
     fi
 done
 
 # Check Cargo.toml lints
 if [ -f "$REPO_ROOT/Cargo.toml" ]; then
     echo ""
-    echo "📋 Run: .build/ci/lint-check.sh"
+    echo "📋 Run: $MOUNT/ci/lint-check.sh"
     echo "   to verify your [lints] match the baseline."
 fi
 
 echo ""
-echo "✅ Async-IO/build-config installed at .build/"
-echo "   Run: .build/validation/validate.sh to validate your project"
+echo "✅ Async-IO/build-config installed at $MOUNT/"
+echo "   Run: $MOUNT/validation/validate.sh to validate your project"

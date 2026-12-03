@@ -8,7 +8,7 @@
 # repo, so nothing here names a repository: each fact is read from the repo the
 # caller stands in. This directory holds no SKILL.md, so ci/bootstrap-repo.sh does
 # not link it into .claude/skills; the scripts reach it through their own resolved
-# location (.build/skills/<skill>/../lib), whichever path they were invoked by.
+# location (.asyncio/skills/<skill>/../lib), whichever path they were invoked by.
 #
 # `git rev-parse --show-toplevel` means opposite things in the scripts that call
 # it: in create/finish-worktree it is the FEATURE worktree the caller is standing
@@ -16,6 +16,10 @@
 # expression as two different facts is how a cleanup run from the wrong directory
 # removes the wrong tree, so the two are named apart here and no script spells the
 # expression again.
+
+# Where this build-config checkout is mounted in the consumer: build_config_mount.
+# shellcheck source=ci/mount.sh
+source "$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/ci/mount.sh"
 
 # The worktree the caller is standing in.
 current_worktree_root() {
@@ -112,7 +116,7 @@ actions_url() { # $1 = branch
 }
 
 # ------------------------------------------------------------ the pre-push gate
-# .build/hooks/pre-push looks for exactly this path: when a repo carries it (its own
+# .asyncio/hooks/pre-push looks for exactly this path: when a repo carries it (its own
 # gate, or a wrapper around validation/satellite-pre-push-validate.sh), the hook runs no gate of its own and
 # admits a push only on the marker the gate writes. Without it the hook runs its
 # inline fallback (validate.sh, fmt, clippy on the changed crates) during the push.
@@ -126,7 +130,7 @@ pre_push_gate() {
     return 0
 }
 
-# True when a push from here runs .build/hooks/pre-push. `--git-path hooks`
+# True when a push from here runs .asyncio/hooks/pre-push. `--git-path hooks`
 # honours core.hooksPath, relative to the current directory. A repo with no gate
 # script relies on that hook alone, and an unarmed hook reads exactly like a
 # passing one.

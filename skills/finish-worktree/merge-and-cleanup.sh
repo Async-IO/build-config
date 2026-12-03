@@ -5,7 +5,7 @@
 # ABOUTME: Refuses to touch anything it cannot land safely; cleanup runs only once the work is on origin/main
 
 # The whole script is one compound command, so bash has parsed all of it before
-# the first line runs. It lives in .build, and the squash below can move .build —
+# the first line runs. It lives in .asyncio, and the squash below can move .asyncio —
 # `git submodule update` then rewrites this very file mid-run; bash reads a
 # script as it executes it and would otherwise carry on at the same byte offset
 # of the new text.
@@ -13,8 +13,8 @@
 set -euo pipefail
 
 # Resolve this file through every symlink: a consumer invokes it as
-# .claude/skills/finish-worktree/merge-and-cleanup.sh (a link into .build/skills)
-# or straight from .build/skills, and the lib sits beside the real skill
+# .claude/skills/finish-worktree/merge-and-cleanup.sh (a link into .asyncio/skills)
+# or straight from .asyncio/skills, and the lib sits beside the real skill
 # directory, never beside the link.
 SELF="${BASH_SOURCE[0]}"
 while [ -L "$SELF" ]; do
@@ -46,7 +46,7 @@ finish-worktree.sh. The worktree path defaults to the create-worktree layout
 (.claude/worktree.conf's prefix, else the main worktree's directory name).
 
 The gate is scripts/ci/pre-push-validate.sh when the repo has one; otherwise
-the push itself runs .build/hooks/pre-push's inline gate.
+the push itself runs .asyncio/hooks/pre-push's inline gate.
 
 What it refuses, and why:
   - not on main, or not in the main worktree: the squash must advance the one
@@ -129,7 +129,7 @@ fi
 if [[ -z "$(pre_push_gate)" ]] && ! pre_push_hook_armed; then
     echo "Error: this repo has no $PRE_PUSH_GATE and no armed pre-push hook"
     echo "       ($(git rev-parse --git-path hooks)/pre-push), so pushing main would run no gate at all."
-    echo "       Arm the hooks with: bash .build/ci/bootstrap-repo.sh"
+    echo "       Arm the hooks with: bash $(build_config_mount)/ci/bootstrap-repo.sh"
     exit 1
 fi
 
@@ -157,7 +157,7 @@ branch_worktree() {
 }
 
 # Why the cleanup must not remove WORKTREE_PATH, one line per fact; nothing
-# when it may. `git worktree remove --force` (which the .build submodule
+# when it may. `git worktree remove --force` (which the .asyncio submodule
 # requires) deletes whatever the tree holds, so the tree must be the one git
 # has this branch checked out in — two branch names can share one directory
 # name (feature/a-b and feature-a/b) — and hold nothing a commit lacks. The
@@ -300,7 +300,7 @@ cleanup_landed() { # $1 = what landed, for the closing message
     if [[ -d "$WORKTREE_PATH" ]]; then
         echo ""
         echo "Removing worktree at $WORKTREE_PATH..."
-        # A worktree created by create-worktree.sh carries the .build submodule;
+        # A worktree created by create-worktree.sh carries the .asyncio submodule;
         # a plain remove refuses it, so deinit first and force the removal.
         git -C "$WORKTREE_PATH" submodule deinit -f --all >/dev/null 2>&1 || true
         git worktree remove --force "$WORKTREE_PATH"
@@ -352,7 +352,7 @@ cleanup_landed() { # $1 = what landed, for the closing message
 
 # Undo a squash that was staged and not committed. A merge never moves a
 # submodule checkout, so only the superproject's index and tree need restoring;
-# with submodule.recurse=true a plain reset would also try to move .build back
+# with submodule.recurse=true a plain reset would also try to move .asyncio back
 # from a pointer whose commit it never fetched, fail, and leave the squash staged.
 undo_squash() {
     git -c submodule.recurse=false reset --merge
@@ -416,7 +416,7 @@ fi
 git commit -F "$TMP_MESSAGE"
 echo ""
 
-# A squash that moves a submodule pointer (.build) leaves the checkout on the
+# A squash that moves a submodule pointer (.asyncio) leaves the checkout on the
 # old one — a merge never updates submodules — so the gate below would run the
 # PREVIOUS build-config against the new tree. That is how a squash that taught
 # registre.toml a new key failed its own gate: the vendored gate it needed was
@@ -442,7 +442,7 @@ if [[ -n "$GATE" ]]; then
         exit 1
     fi
 else
-    echo "No $PRE_PUSH_GATE in this repo: pushing main runs .build/hooks/pre-push's inline gate."
+    echo "No $PRE_PUSH_GATE in this repo: pushing main runs $(build_config_mount)/hooks/pre-push's inline gate."
 fi
 
 # Main can move while the gate runs (auto-bumps land on their own). Look
@@ -457,7 +457,7 @@ if [[ "$(git rev-parse HEAD~1)" != "$(git rev-parse origin/main)" ]]; then
     echo "The squash commit $(git rev-parse --short HEAD) is on local main. To land it:"
     # submodule.recurse=true makes pull refuse to rebase a commit that moves a
     # submodule pointer ("cannot rebase with locally recorded submodule
-    # modifications"), and a squash bumping .build is exactly that commit.
+    # modifications"), and a squash bumping .asyncio is exactly that commit.
     echo "   git -c submodule.recurse=false pull --rebase origin main && git submodule update --init --recursive"
     if [[ -n "$GATE_HINT" ]]; then
         echo "   $GATE_HINT"

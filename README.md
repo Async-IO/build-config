@@ -2,40 +2,42 @@
 
 Shared git hooks, build configuration, lint rules, architectural validation and Claude Code
 skills for the Async-IO repositories (mirroir-mcp, mirroir-relay). Consumed as a git
-submodule at `.build/`.
+submodule at `.asyncio/`.
 
 ## Quick Start
 
 ```bash
 # Add to your repo
-git submodule add https://github.com/Async-IO/build-config .build
-bash .build/ci/bootstrap-repo.sh   # hooks, submodule auto-sync, shared skills
+git submodule add https://github.com/Async-IO/build-config .asyncio
+bash .asyncio/ci/bootstrap-repo.sh   # hooks, submodule auto-sync, shared skills
 
 # Symlink configs
-ln -sf .build/cargo/clippy.toml clippy.toml
-ln -sf .build/cargo/rustfmt.toml rustfmt.toml
-cp .build/cargo/rust-toolchain.toml rust-toolchain.toml   # a copy, never a symlink (see Rust toolchain pin)
+ln -sf .asyncio/cargo/clippy.toml clippy.toml
+ln -sf .asyncio/cargo/rustfmt.toml rustfmt.toml
+cp .asyncio/cargo/rust-toolchain.toml rust-toolchain.toml   # a copy, never a symlink (see Rust toolchain pin)
 
 # Run validation
-.build/validation/validate.sh
+.asyncio/validation/validate.sh
 
 # Import the shared AI-agent discipline rules: add this line to your CLAUDE.md
-#   @.build/docs/AGENTS_DISCIPLINE.md
+#   @.asyncio/docs/AGENTS_DISCIPLINE.md
 ```
 
 ## Structure
 
 - `cargo/` — Canonical Cargo lint config, clippy.toml, rustfmt.toml, deny.toml, and `rust-toolchain.toml`, the one Rust pin every Async-IO Rust repository builds with
+  (`deny.toml` is written for cargo-deny 0.19; `cargo/test-deny.sh` loads it with that version on every push)
 - `validation/` — Architectural validation script (`validate.sh`, which holds the rules themselves), `test-module-lines.sh`
   (the unit-test filter its scans share, see Extending), and
   `satellite-pre-push-validate.sh`, the pre-push gate every Rust repository runs (see below)
 - `hooks/` — Git hooks (pre-commit, commit-msg, pre-push); `ai-attribution.sh` holds the rules the last two share
   (see "Git hooks")
-- `ci/` — Reusable CI helpers, plus `bootstrap-repo.sh` and `savoir.sh` (see below)
+- `ci/` — Reusable CI helpers, plus `bootstrap-repo.sh` and `savoir.sh` (see below), and `mount.sh`, which tells
+  every script where this checkout is mounted in the consumer
 - `.github/workflows/` — reusable workflows a releasing repository calls: `release-crate.yml` and
   `notify-release.yml` (see below); `test.yml` runs every test script here
 - `docs/AGENTS_DISCIPLINE.md` — Shared architectural discipline rules for AI agents, imported
-  (`@.build/docs/AGENTS_DISCIPLINE.md`) by each repo's `CLAUDE.md`, never copied
+  (`@.asyncio/docs/AGENTS_DISCIPLINE.md`) by each repo's `CLAUDE.md`, never copied
 - `skills/` — Claude Code skills shared across repos, linked into your `.claude/skills/` by
   `bootstrap-repo.sh`; `skills/lib/` is the shell library the worktree skills source (see below)
 - `vendor/llm-registre/` — submodule: the public [llm-registre](https://github.com/dravr-ai/llm-registre)
@@ -68,14 +70,14 @@ for a new worktree, which matters because imports are read before any SessionSta
 clone made by the first session's hook only serves the second. A repo that has not opted in
 gets no output and no clone.
 
-## Keeping `.build` in sync (`ci/bootstrap-repo.sh`)
+## Keeping `.asyncio` in sync (`ci/bootstrap-repo.sh`)
 
 Git does **not** update a submodule when you pull the superproject unless
-`submodule.recurse` is set. A pull that advances the `.build` gitlink therefore leaves
-`.build/` at the old revision, and everything resolving *through* it degrades silently:
+`submodule.recurse` is set. A pull that advances the `.asyncio` gitlink therefore leaves
+`.asyncio/` at the old revision, and everything resolving *through* it degrades silently:
 `core.hooksPath` finds no hooks (so commits and pushes run unvalidated and look clean),
 `validate.sh` loses the register gates, and any `.claude/skills` symlink into
-`.build/skills` dangles — a dangling skill symlink raises no error, the skill simply
+`.asyncio/skills` dangles — a dangling skill symlink raises no error, the skill simply
 stops existing.
 
 `bootstrap-repo.sh` is the cure and the vaccine. It sets the git config that makes
@@ -83,14 +85,14 @@ future pulls self-heal, then repairs the current checkout:
 
 | Setting | Effect |
 |---|---|
-| `submodule.recurse=true` | pull/checkout/switch/merge/rebase/reset update `.build` |
+| `submodule.recurse=true` | pull/checkout/switch/merge/rebase/reset update `.asyncio` |
 | `fetch.recurseSubmodules=on-demand` | a moved gitlink fetches the commit it now points at |
-| `push.recurseSubmodules=check` | refuses to push a gitlink whose `.build` commit is not on the remote |
-| `core.hooksPath=.build/hooks` | hooks resolve, in worktrees too |
+| `push.recurseSubmodules=check` | refuses to push a gitlink whose `.asyncio` commit is not on the remote |
+| `core.hooksPath=.asyncio/hooks` | hooks resolve, in worktrees too |
 
 It then checks out a missing or stale submodule (nested `vendor/` included), symlinks
 every `skills/` directory holding a `SKILL.md` that this repo does not already define, and
-reports dead symlinks and missing hooks. It **never** moves a `.build` that is dirty or on a branch — it warns
+reports dead symlinks, missing hooks and what a previous mount left behind. It **never** moves a `.asyncio` that is dirty or on a branch — it warns
 instead — and it always exits 0, because a session-start hook that fails tells you
 nothing useful.
 
@@ -98,45 +100,104 @@ Wire it into `.claude/settings.json` as a `SessionStart` hook. Every guard in th
 one-liner is load-bearing, because a script that lives inside the submodule cannot
 be the thing that checks the submodule out:
 
-- `[ -f .build/ci/bootstrap-repo.sh ]` — a `.build` pinned *before* this script
+- `[ -f .asyncio/ci/bootstrap-repo.sh ]` — a `.asyncio` pinned *before* this script
   existed cannot run it, so the fallback must check out the pinned revision first.
-- `[ -e .build/.git ]` — **required before the `symbolic-ref` test.** On an
-  uninitialized submodule `.build/` is an empty directory, so `git -C .build`
+- `[ -e .asyncio/.git ]` — **required before the `symbolic-ref` test.** On an
+  uninitialized submodule `.asyncio/` is an empty directory, so `git -C .asyncio`
   silently walks up and answers about the *parent* repo, which always has a branch.
-  Without this test the branch guard misfires exactly when `.build` is missing
+  Without this test the branch guard misfires exactly when `.asyncio` is missing
   entirely — a fresh clone or a new worktree, the cases that most need repairing.
-- `symbolic-ref` — skips the checkout when `.build` really is on a branch, so
+- `symbolic-ref` — skips the checkout when `.asyncio` really is on a branch, so
   in-progress work there is never detached.
+- `| tail -2` and the `else` branch — when the checkout fails, git's reason and a
+  warning are printed. A session with no `.asyncio` runs no git hook at all, and the
+  script that would say so is inside the directory that is missing.
+- the final `true` — the hook always exits 0.
+
+The one-liner is the one place that has to spell the mount directory: it runs before any
+script of this repository can be asked where it is. `ci/test-bootstrap-repo.sh` reads the
+command from this block and runs it, so what is published here is what is tested.
 
 ```json
 {
   "hooks": {
     "SessionStart": [
       { "matcher": "", "hooks": [ { "type": "command",
-        "command": "[ -f .build/ci/bootstrap-repo.sh ] || { [ -e .build/.git ] && git -C .build symbolic-ref -q HEAD >/dev/null 2>&1; } || git submodule update --init --recursive -q 2>/dev/null; [ -f .build/ci/bootstrap-repo.sh ] && bash .build/ci/bootstrap-repo.sh || true"
+        "command": "[ -f .asyncio/ci/bootstrap-repo.sh ] || { [ -e .asyncio/.git ] && git -C .asyncio symbolic-ref -q HEAD >/dev/null 2>&1; } || git submodule update --init --recursive -q 2>&1 | tail -2; if [ -f .asyncio/ci/bootstrap-repo.sh ]; then bash .asyncio/ci/bootstrap-repo.sh; else echo '⚠️  .asyncio (Async-IO/build-config) is NOT checked out: NO git hook runs in this checkout, and the shared skills and validation are missing. Run: git submodule update --init --recursive .asyncio'; fi; true"
       } ] }
     ]
   }
 }
 ```
 
+### What it warns about
+
+Every problem is printed under `⚠️  bootstrap needs attention:`, and the exit status stays 0:
+
+| Warning | Meaning |
+|---|---|
+| `NO GIT HOOK RUNS: core.hooksPath=… names a directory that does not exist` | git runs no hook and reports nothing; typical of a checkout whose `core.hooksPath` still names a directory an earlier layout had |
+| `git hooks MISSING from core.hooksPath=…` | the directory exists but lacks `pre-commit`, `commit-msg` or `pre-push` |
+| `SUBMODULE NOT CHECKED OUT` | `git submodule update` failed; git's last line follows |
+| `PREVIOUS MOUNT` | a build-config checkout is still at `.build`, see below |
+| `LEFTOVER: .registre/` | a `.registre` directory that is no longer a submodule of the repo |
+| `DEAD symlink` | a `.claude/skills` or `.claude/agents` link whose target is gone |
+
+### The mount directory, and moving it from `.build`
+
+The mount is `.asyncio` by default, and no script here names it: each finds this checkout
+from its own location (`ci/mount.sh`) and the consumer from git, so a repository that mounts
+it elsewhere changes only its own files (`.gitmodules`, the `SessionStart` one-liner, its
+links and imports).
+
+The mount used to be `.build`, which is also where SwiftPM writes its build output: `swift
+package clean` deleted the checkout, and a checkout that already held build output could not
+clone the submodule. `.build` below names that previous mount, never a build directory. To
+move a repository, in a worktree of it:
+
+```bash
+URL=$(git config -f .gitmodules submodule..build.url)
+git submodule deinit -f .build        # removes submodule..build.* from .git/config
+git rm -q .build                      # drops the gitlink and its .gitmodules section
+rm -rf .build "$(git rev-parse --git-dir)/modules/.build"
+git submodule add "$URL" .asyncio     # writes submodule..asyncio.url and .active
+git -C .asyncio checkout -q <build-config commit>   # one that has ci/mount.sh
+git add .asyncio
+bash .asyncio/ci/bootstrap-repo.sh    # core.hooksPath=.asyncio/hooks, shared skill links
+```
+
+Then replace `.build` with `.asyncio` in the files that spell the mount: the `SessionStart`
+command, `@.build/docs/AGENTS_DISCIPLINE.md` imports, `clippy.toml`/`rustfmt.toml` links,
+`.claude/skills` links, workflow steps, `scripts/ci/pre-push-validate.sh`,
+`scripts/ci/pre-push-validated-paths`, and `.gitignore`/`.dockerignore` entries. A private
+`.savoir/<repo>/skills` link into the mount changes from `../../../.build/skills/<skill>` to
+`../../../.asyncio/skills/<skill>`.
+
+`.git/config` is shared by every worktree of a repository. The move removes
+`submodule..build.url` and `submodule..build.active`, adds `submodule..asyncio.url` and
+`submodule..asyncio.active`, and sets `core.hooksPath` to `.asyncio/hooks`; nothing else
+changes. Another checkout that takes the commit keeps its old `.build` directory, untracked:
+the next session's bootstrap reports it as `PREVIOUS MOUNT`, and
+`rm -rf .build "$(git rev-parse --git-dir)/modules/.build"` removes it (in a SwiftPM
+repository that also removes the build output, which the next build recreates).
+
 ### The rewind guard
 
-`bootstrap-repo.sh` keeps a *pull* from leaving `.build` behind. It cannot help with the
-other direction: a **squash merge from a branch forked before a `.build` bump** carries
-that branch's older gitlink and records it over the newer one. Nothing fails — `.build/`
+`bootstrap-repo.sh` keeps a *pull* from leaving `.asyncio` behind. It cannot help with the
+other direction: a **squash merge from a branch forked before a `.asyncio` bump** carries
+that branch's older gitlink and records it over the newer one. Nothing fails — `.asyncio/`
 just becomes the old revision, and everything resolving through it degrades in the silence
-described above: a skill resolved through `.build` disappears from every session, and the
+described above: a skill resolved through `.asyncio` disappears from every session, and the
 only symptom is a `DEAD symlink` line in the session-start banner.
 
 So `hooks/pre-commit` refuses a commit that moves a submodule pointer to an **ancestor** of
 the current one:
 
 ```
-❌ .build would move BACKWARDS 1 commit(s):
+❌ .asyncio would move BACKWARDS 1 commit(s):
      dbbb7eae  →  19315089
    Keep the newer pointer:
-     git restore --staged .build && git submodule update --init --recursive .build
+     git restore --staged .asyncio && git submodule update --init --recursive .asyncio
 ```
 
 A deliberate rollback stays possible — stage the submodule by itself and the guard warns
@@ -146,7 +207,7 @@ makes every one of those paths fire.
 
 ## Git hooks
 
-`bootstrap-repo.sh` points `core.hooksPath` at `.build/hooks`, so every repository runs the
+`bootstrap-repo.sh` points `core.hooksPath` at `.asyncio/hooks`, so every repository runs the
 same three hooks; a repo keeps no `.githooks/` of its own.
 
 ### pre-commit
@@ -171,7 +232,7 @@ file that exists but cannot be read refuses the commit too. No file, no extra st
 
 ```bash
 #!/bin/bash
-# ABOUTME: mirroir-mcp's own pre-commit checks, run by .build/hooks/pre-commit
+# ABOUTME: mirroir-mcp's own pre-commit checks, run by .asyncio/hooks/pre-commit
 # ABOUTME: swift build when Swift is staged, then the MCP compliance probe
 set -euo pipefail
 if git diff --cached --name-only --diff-filter=ACM | grep -q '\.swift$'; then
@@ -209,9 +270,9 @@ Every Rust repository therefore carries that script as a thin wrapper around
 ```bash
 #!/bin/bash
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
-GATE=.build/validation/satellite-pre-push-validate.sh
+GATE=.asyncio/validation/satellite-pre-push-validate.sh
 if [ ! -f "$GATE" ]; then
-    echo "BLOCKED: $GATE is missing. Run: git submodule update --init --recursive .build"
+    echo "BLOCKED: $GATE is missing. Run: git submodule update --init --recursive .asyncio"
     exit 1
 fi
 SATELLITE_CARGO_DIR=runner SATELLITE_FEATURES="--all-features" exec bash "$GATE" "$@"
@@ -234,22 +295,22 @@ validates in `scripts/ci/pre-push-validated-paths`, one extended regex per line,
 ```
 # The Cargo workspace and the shared config its gate reads.
 ^runner/
-^\.build$
+^\.asyncio$
 ```
 
 A push that changes none of them needs no marker, and the hook says so; any match, a rename or
 deletion out of those paths, an unreadable file, an invalid pattern or a file with no pattern
 puts the push back at the marker gate. Without the file every non-inert push needs the marker.
 
-A push that changes only prose and agent config (`.md`, `.claude/`, `.build`, `.gitignore`,
+A push that changes only prose and agent config (`.md`, `.claude/`, `.asyncio`, `.gitignore`,
 `LICENSE*`) skips that gate. A repo whose validation reads some of those paths, such as prompts
 kept as Markdown, lists them in `scripts/ci/pre-push-gated-paths`: one extended regex per line,
 `#` starting a comment line. The file can only narrow the skip, and an unreadable file or an
 invalid pattern gates every push. A repo on the inline gate has no use for it: that gate reads no
 Markdown.
 
-The `.build` gitlink pins a commit, so a repository gets the gate, and any later change to it,
-only when its `.build` pointer moves to a commit that has it.
+The `.asyncio` gitlink pins a commit, so a repository gets the gate, and any later change to it,
+only when its `.asyncio` pointer moves to a commit that has it.
 
 | Tier | Runs |
 |---|---|
@@ -278,19 +339,19 @@ Every Async-IO Rust repository builds with one Rust: the `channel` in
 | `FROM rust:<tag>` in any Dockerfile | `<major.minor>-…` or `<pin>-…` of the pin; `rust:1`, `latest`, `slim` float |
 | `rust-version` in a `Cargo.toml` | the pin's `major.minor` (or the full pin); required in every `[package]` not marked `publish = false` |
 
-The repo file is a copy, not a symlink: rustup reads it before `.build` is checked out, and a
+The repo file is a copy, not a symlink: rustup reads it before `.asyncio` is checked out, and a
 symlink into a missing submodule dangles without an error. Because the check lives in
-`validate.sh`, it runs in the pre-push hook (a Dockerfile, `.github/actions/` or bare `.build`
+`validate.sh`, it runs in the pre-push hook (a Dockerfile, `.github/actions/` or bare `.asyncio`
 change triggers it) and in every consumer's CI.
 
 **Bumping the pin:**
 1. Here: change `channel` in `cargo/rust-toolchain.toml` and the `dtolnay/rust-toolchain@` refs
    in `.github/workflows/` (`test-validate.sh` fails until they match). Land it.
-2. In each repo, one commit: move `.build`, then update every copy the check names. Run
-   `.build/validation/validate.sh` to list them; it passes when none is left. Fix the new
+2. In each repo, one commit: move `.asyncio`, then update every copy the check names. Run
+   `.asyncio/validation/validate.sh` to list them; it passes when none is left. Fix the new
    clippy lints the release brings in the same commit.
 
-The repo that is not bumped stays green on its old `.build` until its next `.build` move, which
+The repo that is not bumped stays green on its old `.asyncio` until its next `.asyncio` move, which
 names every stale copy.
 
 ## No AI attribution
@@ -355,11 +416,11 @@ that receives it); secret `DISPATCH_TOKEN`.
 optionally with the script it wraps. A directory without a `SKILL.md` is not a skill and is
 never linked: `skills/lib/worktree.sh` is the library the worktree scripts source, found
 through each script's own path with every symlink resolved, so it works whether the script
-runs as `.claude/skills/<skill>/…` or `.build/skills/<skill>/…`.
+runs as `.claude/skills/<skill>/…` or `.asyncio/skills/<skill>/…`.
 
 A skill only belongs here when more than one repo uses it. A submodule needs a second update
 step to move, so a consumer can sit on the newest commit and still resolve the skill through a
-stale `.build` — the symlink dangles and the skill silently stops existing. A skill one
+stale `.asyncio` — the symlink dangles and the skill silently stops existing. A skill one
 repository uses lives with that repository's agent knowledge in the private Async-IO/savoir
 (`.savoir/<repo>/skills/`, reached as `.claude/skills/<name>/`), and `savoir.sh` takes the
 second step at every session start and loudly when it cannot.
@@ -367,7 +428,7 @@ second step at every session start and loudly when it cannot.
 | Skill | Purpose |
 |---|---|
 | `register-limitation` | file a limitation issue (through the repo's `carnet create`), write the `LIMITATION(registre#n)` marker, ledger a dark launch |
-| `create-worktree` | a feature branch in its own worktree, with `.build` checked out (else no hook runs there), `.envrc`/`.mcp.json` copied when present, and the session's ownership stamp |
+| `create-worktree` | a feature branch in its own worktree, with `.asyncio` checked out (else no hook runs there), `.envrc`/`.mcp.json` copied when present, and the session's ownership stamp |
 | `finish-worktree` | rebase onto `origin/main`, the repo's pre-push gate, push, CI; then `merge-and-cleanup.sh` squash-lands on `main` and removes the branch and worktree; `prune-stale-branches.sh` deletes leftover branches whose work is provably on `main` |
 
 ### Worktree skills
@@ -405,7 +466,7 @@ uncommitted work in the main worktree overlaps the branch, when anything is stag
 the push is rejected — the squash then stays on local `main`, the recovery is printed, and
 nothing is cleaned up. Cleanup runs only once the work is on `origin/main`, and the remote
 branch is deleted last; a rerun after a squash landed by hand finds nothing to merge and
-only cleans up. A squash that moves `.build` is validated on the new `.build`
+only cleans up. A squash that moves `.asyncio` is validated on the new `.asyncio`
 (`git submodule update` before the gate), and a worktree carrying the submodule is
 `deinit`ed before `git worktree remove --force`. Because that removal destroys whatever the
 tree holds, it only removes the tree git has the branch checked out in (`feature/a-b` and
@@ -413,21 +474,21 @@ tree holds, it only removes the tree git has the branch checked out in (`feature
 its git-ignored `.savoir/` clone included (edits, or commits no remote has) — checked before
 the squash, and again before the removal, where it stops with exit 3.
 
-`skills/test-worktree-skills.sh` builds a throwaway `.build` from this checkout, a consumer
+`skills/test-worktree-skills.sh` builds a throwaway `.asyncio` from this checkout, a consumer
 with a bare origin and a stub gate, and drives every path above through real hooks. It also
 pins `skills/lib/worktree.sh`'s facts from both kinds of worktree — main versus current root,
 the feature path, the hand-off file — and the ownership stamp the status line reads.
 
 Adopting them in a repo that carries its own copies:
 
-1. Move `.build` to a commit that has them (`git -C .build checkout <sha>`, `git add .build`).
+1. Move `.asyncio` to a commit that has them (`git -C .asyncio checkout <sha>`, `git add .asyncio`).
 2. `git rm -r .claude/skills/finish-worktree .claude/skills/create-worktree` (and
    `.claude/skills/lib` where it exists): a real directory shadows the shared skill forever.
    Anything else that sourced the old `lib/worktree.sh` sources the **main** worktree's
-   `.build/skills/lib/worktree.sh` instead — a worktree added by hand has an empty `.build`
+   `.asyncio/skills/lib/worktree.sh` instead — a worktree added by hand has an empty `.asyncio`
    until its submodule is initialized — and a local test of that library goes, since
    `skills/test-worktree-skills.sh` covers it here.
-3. `bash .build/ci/bootstrap-repo.sh`, then `git add .claude/skills/finish-worktree
+3. `bash .asyncio/ci/bootstrap-repo.sh`, then `git add .claude/skills/finish-worktree
    .claude/skills/create-worktree` to commit the two links.
 4. When existing worktrees use another prefix, commit `.claude/worktree.conf` as above.
 
@@ -496,4 +557,4 @@ enforce_layout = true
 ```
 
 A repo's own scans can reuse the filter: pipe `rg -n --with-filename PATTERN crates/*/src`
-through `.build/validation/test-module-lines.sh`. `validation/test-test-module-lines.sh` pins it.
+through `.asyncio/validation/test-module-lines.sh`. `validation/test-test-module-lines.sh` pins it.

@@ -2,22 +2,22 @@
 SPDX-License-Identifier: MIT OR Apache-2.0
 Copyright (c) 2026 Async-IO.org
 ABOUTME: Shared architectural discipline rules for the Async-IO repositories
-ABOUTME: Imported, never copied: each repo's CLAUDE.md carries `@.build/docs/AGENTS_DISCIPLINE.md`
+ABOUTME: Imported, never copied: each repo's CLAUDE.md carries `@.asyncio/docs/AGENTS_DISCIPLINE.md`
 -->
 
 # Shared Architectural Discipline (canonical)
 
 This file is the **single source of truth** for session startup, architectural
 discipline, and pushback rules across the Async-IO repositories. A repo imports it, so a
-change here reaches every repo with its next `.build` bump; a copied block stops being
+change here reaches every repo with its next `.asyncio` bump; a copied block stops being
 the source the moment it is pasted. Its `CLAUDE.md` (or the `AGENTS.md` it links to)
 carries one line:
 
 ```
-@.build/docs/AGENTS_DISCIPLINE.md
+@.asyncio/docs/AGENTS_DISCIPLINE.md
 ```
 
-Claude Code reads an `@` import inside the working directory, and `.build/` is inside it.
+Claude Code reads an `@` import inside the working directory, and `.asyncio/` is inside it.
 A repo that still carries a pasted copy replaces the copy with that line.
 
 ---
@@ -27,11 +27,11 @@ A repo that still carries a pasted copy replaces the copy with that line.
 Before touching any code in a new session, run in this order:
 
 ```bash
-# 1. Pull shared build config (provides .build/hooks, .build/validation, etc.)
+# 1. Pull shared build config (provides .asyncio/hooks, .asyncio/validation, etc.)
 git submodule update --init --recursive
 
-# 2. Set canonical git hooks path — ALWAYS .build/hooks, NEVER .githooks
-git config core.hooksPath .build/hooks
+# 2. Set canonical git hooks path — ALWAYS .asyncio/hooks, NEVER .githooks
+git config core.hooksPath .asyncio/hooks
 
 # 3. Scan recent history for context
 git log --oneline -10
@@ -45,7 +45,7 @@ git status
 
 **If any workflow on main has been red for 2+ runs, STOP and surface it to the user** before starting the requested task. Ask: "Should I investigate CI before doing X?"
 
-The canonical hooks/validation live in the `.build/` git submodule from
+The canonical hooks/validation live in the `.asyncio/` git submodule from
 https://github.com/Async-IO/build-config — never use a local `.githooks/`. A check only one
 repo needs goes in its `scripts/ci/pre-commit-local.sh`, which the shared pre-commit runs.
 

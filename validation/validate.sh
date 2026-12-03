@@ -14,6 +14,15 @@ NC='\033[0m'
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 PROJECT_ROOT="${PROJECT_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+# Where the consumer mounted this build-config checkout: named in messages, and left
+# out of the scans that read hidden directories. The default name stands in when
+# ci/mount.sh is not beside this script (a partial install the checks below report).
+MOUNT=.asyncio
+if [ -f "$SCRIPT_DIR/../ci/mount.sh" ]; then
+    # shellcheck source=ci/mount.sh
+    . "$SCRIPT_DIR/../ci/mount.sh"
+    MOUNT=$(build_config_mount "$PROJECT_ROOT")
+fi
 LOCAL_PATTERNS_FILE="$PROJECT_ROOT/validation-patterns.local.toml"
 
 # The Cargo workspace, relative to PROJECT_ROOT: the repository root unless
@@ -170,7 +179,7 @@ if [ -z "$SRC_PATHS" ]; then
     if [ -n "$NESTED_MANIFESTS" ]; then
         echo -e "${RED}❌ No Rust sources at the root, but this repository tracks a Cargo workspace below it:${NC}"
         printf '%s\n' "$NESTED_MANIFESTS" | sed 's/^/   /'
-        echo "   Name it: SATELLITE_CARGO_DIR=<dir> .build/validation/validate.sh"
+        echo "   Name it: SATELLITE_CARGO_DIR=<dir> $MOUNT/validation/validate.sh"
         exit 1
     fi
     echo -e "${YELLOW}No Rust source directories found, skipping${NC}"
@@ -655,9 +664,9 @@ else
         REPO_CHANNEL=$(toolchain_channel "$TOOLCHAIN_FILE")
         [ "$REPO_CHANNEL" = "$RUST_PIN" ] || echo "$TOOLCHAIN_FILE: channel = \"${REPO_CHANNEL:-<none>}\"" >> "$PIN_DRIFT"
     elif [ -f "${TOOLCHAIN_FILE%.toml}" ]; then
-        echo "${TOOLCHAIN_FILE%.toml}: the legacy file name — replace it with a copy of .build/cargo/rust-toolchain.toml" >> "$PIN_DRIFT"
+        echo "${TOOLCHAIN_FILE%.toml}: the legacy file name — replace it with a copy of $MOUNT/cargo/rust-toolchain.toml" >> "$PIN_DRIFT"
     else
-        echo "$TOOLCHAIN_FILE: missing — copy .build/cargo/rust-toolchain.toml" >> "$PIN_DRIFT"
+        echo "$TOOLCHAIN_FILE: missing — copy $MOUNT/cargo/rust-toolchain.toml" >> "$PIN_DRIFT"
     fi
 
     if [ -d .github ]; then
@@ -734,7 +743,7 @@ else
     # Docker tags name a minor (rust:1.99-bookworm) or a full version (rust:1.99.1-slim);
     # either must be the pin's. A bare rust:1, rust:latest or rust:slim floats.
     if rg_capture "Dockerfile base image" "$SCAN_TMP/pin-docker" -n --no-heading -i \
-        --hidden -g '!.git/' -g '!.build/' -g '!.claude/' --iglob '*dockerfile*' \
+        --hidden -g '!.git/' -g "!$MOUNT/" -g '!.claude/' --iglob '*dockerfile*' \
         '^[[:space:]]*FROM[[:space:]]+(--platform=[^[:space:]]+[[:space:]]+)?([^[:space:]/]+/)?(library/)?rust(:[^[:space:]]+)?([[:space:]]|$)' .; then
         awk -v pin="$RUST_PIN" -v minor="$RUST_PIN_MINOR" '{
             line = $0; sub(/^[^:]*:[0-9]+:/, "", line)
@@ -753,7 +762,7 @@ else
     # alone, so the pin is the only value any job verifies: a lower one promises toolchains
     # nothing runs, a higher one cannot build here. Major.minor or the full pin.
     if rg_capture "Cargo rust-version" "$SCAN_TMP/pin-msrv" -n --no-heading -g 'Cargo.toml' \
-        -g '!.build/' -g '!.claude/' '^[[:space:]]*rust-version[[:space:]]*=[[:space:]]*"[^"]+"' .; then
+        -g "!$MOUNT/" -g '!.claude/' '^[[:space:]]*rust-version[[:space:]]*=[[:space:]]*"[^"]+"' .; then
         while IFS= read -r msrv_line; do
             msrv=$(printf '%s\n' "$msrv_line" | sed 's/.*rust-version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/')
             if version_gt "$msrv" "$RUST_PIN"; then
@@ -770,7 +779,7 @@ else
     # resolver gets an answer rather than a compile error. `publish = false` (or `[]`) opts a
     # crate out; `rust-version.workspace = true` inherits [workspace.package]'s, checked above.
     if rg_capture "Cargo manifests" "$SCAN_TMP/pin-manifests" --files -g 'Cargo.toml' \
-        -g '!.build/' -g '!.claude/' .; then
+        -g "!$MOUNT/" -g '!.claude/' .; then
         while IFS= read -r manifest; do
             if awk '
                 /^[[:space:]]*\[/ { in_pkg = ($0 ~ /^[[:space:]]*\[package\][[:space:]]*(#.*)?$/); if (in_pkg) pkg = 1; next }
@@ -787,7 +796,7 @@ else
 
     PIN_DRIFT_COUNT=$(count_lines "$PIN_DRIFT")
     if [ "$PIN_DRIFT_COUNT" -gt 0 ]; then
-        fail_validation "Found $PIN_DRIFT_COUNT Rust toolchain pin(s) that are not the shared pin $RUST_PIN (.build/cargo/rust-toolchain.toml)"
+        fail_validation "Found $PIN_DRIFT_COUNT Rust toolchain pin(s) that are not the shared pin $RUST_PIN ($MOUNT/cargo/rust-toolchain.toml)"
         sed 's/^/   /' "$PIN_DRIFT"
     elif [ "$PIN_CHECKED" = true ]; then
         pass_validation "Rust toolchain pinned to $RUST_PIN everywhere"

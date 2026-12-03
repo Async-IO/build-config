@@ -68,9 +68,9 @@ SAV="$TMP/savoir-origin"
 mkdir -p "$SAV/widget/skills/hello"
 printf 'PRIVATE-RULES-LOADED: savoir/widget\n- rule one\n' > "$SAV/widget/AGENTS.md"
 printf -- '---\nname: hello\ndescription: says hello\n---\nhello\n' > "$SAV/widget/skills/hello/SKILL.md"
-# The private repo lists the shared .build skills itself, as links that resolve from
-# .savoir/<repo>/skills/ back to the consumer's .build/.
-ln -s ../../../.build/skills/create-worktree "$SAV/widget/skills/create-worktree"
+# The private repo lists the shared .asyncio skills itself, as links that resolve from
+# .savoir/<repo>/skills/ back to the consumer's .asyncio/.
+ln -s ../../../.asyncio/skills/create-worktree "$SAV/widget/skills/create-worktree"
 must git -C "$SAV" init -q
 must git -C "$SAV" add -A
 must git -C "$SAV" commit -qm "rules v1"
@@ -90,9 +90,9 @@ must git -C "$APP" init -q
 echo hello > "$APP/app.txt"
 must git -C "$APP" add -A
 must git -C "$APP" commit -qm "chore: seed"
-must git -C "$APP" submodule add -q "$BUILD" .build
-must git -C "$APP" commit -qm "chore: add .build"
-SAVOIR="$APP/.build/ci/savoir.sh"
+must git -C "$APP" submodule add -q "$BUILD" .asyncio
+must git -C "$APP" commit -qm "chore: add .asyncio"
+SAVOIR="$APP/.asyncio/ci/savoir.sh"
 
 echo "savoir.sh"
 
@@ -218,19 +218,19 @@ echo "bootstrap-repo.sh"
 mkdir -p "$APP/.claude"
 ln -s ../.savoir/widget/skills "$APP/.claude/skills"
 rm -rf "$APP/.savoir"
-run "$APP" bash .build/ci/bootstrap-repo.sh
+run "$APP" bash .asyncio/ci/bootstrap-repo.sh
 says "the bootstrap clones .savoir" "private agent knowledge cloned"
 holds "so .claude/skills resolves" test -f "$APP/.claude/skills/hello/SKILL.md"
 lacks "and nothing is reported dangling" "resolves to nothing"
-holds "a shared skill listed by .savoir resolves to .build" test -f "$APP/.claude/skills/create-worktree/create-worktree.sh"
+holds "a shared skill listed by .savoir resolves to .asyncio" test -f "$APP/.claude/skills/create-worktree/create-worktree.sh"
 [ -z "$(git -C "$APP/.savoir" status --porcelain)" ] && ok "the bootstrap leaves the clone clean" || { bad "the bootstrap dirtied .savoir"; git -C "$APP/.savoir" status --porcelain | sed 's/^/      | /'; }
 lacks "and links nothing into it" "linked shared skill"
-run "$APP" bash .build/ci/bootstrap-repo.sh
+run "$APP" bash .asyncio/ci/bootstrap-repo.sh
 says "a later bootstrap names the version" "✅ private agent knowledge: .savoir @"
 
 # ---- with no clone possible the bootstrap says so, and creates nothing in its place
 rm -rf "$APP/.savoir"
-run "$APP" env SAVOIR_URL="$TMP/nowhere" bash .build/ci/bootstrap-repo.sh
+run "$APP" env SAVOIR_URL="$TMP/nowhere" bash .asyncio/ci/bootstrap-repo.sh
 says "the bootstrap relays the absence" "AGENT KNOWLEDGE ABSENT"
 says "and names the dangling skills link" ".claude/skills -> ../.savoir/widget/skills resolves to nothing"
 [ "$ST" = 0 ] && ok "and exits 0" || bad "bootstrap exited $ST"
@@ -239,11 +239,11 @@ holds ".claude/skills is still the link, not a directory" test -L "$APP/.claude/
 # ---- a clone with no directory for this repo: the bootstrap warns once
 rm -rf "$APP/.savoir"
 must git -C "$APP" remote add origin git@github.com:Async-IO/mirroir-relay.git
-run "$APP" bash .build/ci/bootstrap-repo.sh
+run "$APP" bash .asyncio/ci/bootstrap-repo.sh
 says "the bootstrap relays a missing repo directory" ".savoir has no mirroir-relay/AGENTS.md"
 [ "$(printf '%s\n' "$OUT" | grep -c 'has no mirroir-relay/AGENTS.md')" = 1 ] && ok "and says it once" \
     || { bad "the absence was printed $(printf '%s\n' "$OUT" | grep -c 'has no mirroir-relay/AGENTS.md') times"; show; }
-run "$APP" bash .build/ci/bootstrap-repo.sh
+run "$APP" bash .asyncio/ci/bootstrap-repo.sh
 [ "$(printf '%s\n' "$OUT" | grep -c 'has no mirroir-relay/AGENTS.md')" = 1 ] && ok "a later bootstrap says it once too" \
     || { bad "a later bootstrap printed it $(printf '%s\n' "$OUT" | grep -c 'has no mirroir-relay/AGENTS.md') times"; show; }
 [ "$ST" = 0 ] && ok "and exits 0" || bad "bootstrap exited $ST"
@@ -254,7 +254,7 @@ echo "create-worktree.sh"
 # ---- a new worktree has the clone before its first session
 must git -C "$APP" add -A
 must git -C "$APP" commit -qm "chore: delegate skills to .savoir"
-run "$APP" bash .build/skills/create-worktree/create-worktree.sh feature/alpha "$WS/widget-alpha"
+run "$APP" bash .asyncio/skills/create-worktree/create-worktree.sh feature/alpha "$WS/widget-alpha"
 says "create-worktree syncs .savoir" "private agent knowledge cloned"
 holds "the new worktree has the rules" test -f "$WS/widget-alpha/.savoir/widget/AGENTS.md"
 holds "and its skills link resolves" test -f "$WS/widget-alpha/.claude/skills/hello/SKILL.md"

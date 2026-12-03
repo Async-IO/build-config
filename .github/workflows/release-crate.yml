@@ -407,7 +407,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: v${{ steps.v.outputs.version }}
-          # clippy.toml is a symlink into the .build submodule; cargo package fails on
+          # clippy.toml is a symlink into the .asyncio submodule; cargo package fails on
           # the dangling link without it.
           submodules: recursive
 

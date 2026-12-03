@@ -6,7 +6,7 @@
 
 set -u
 
-HOOKS=$(cd "$(dirname "$0")" && pwd)
+SRC=$(cd "$(dirname "$0")/.." && pwd)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 PASS=0; FAIL=0
@@ -34,23 +34,29 @@ printf '[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n' > "$GIT_C
 # changes only a workflow, so the hook runs the shared tier and then stops at its
 # "no Rust in this push" exit, before fmt and clippy.
 git init -q --bare "$TMP/remote.git"
-mkdir -p "$TMP/repo/.build/validation" "$TMP/repo/.github/workflows" && cd "$TMP/repo" || exit 1
+mkdir -p "$TMP/repo/.asyncio/validation" "$TMP/repo/.github/workflows" && cd "$TMP/repo" || exit 1
 git init -q . && git config user.name "Ada Human" && git config user.email ada@example.com
 git remote add origin "$TMP/remote.git"
 printf '[package]\nname = "demo"\nversion = "0.1.0"\n' > Cargo.toml
-cat > .build/validation/validate.sh <<'EOF'
+cat > .asyncio/validation/validate.sh <<'EOF'
 #!/bin/bash
 cat "$(dirname "$0")/stub-out"
 exit "$(cat "$(dirname "$0")/stub-rc")"
 EOF
-printf '.build/\n' > .gitignore
+printf '.asyncio/\n' > .gitignore
+# The hooks under test, where a consumer has them: in its build-config mount, with the
+# stand-in validate.sh beside them, since pre-push runs the validate.sh of its own checkout.
+mkdir -p .asyncio/hooks .asyncio/ci
+cp "$SRC"/hooks/pre-push "$SRC"/hooks/commit-msg "$SRC"/hooks/pre-commit "$SRC"/hooks/ai-attribution.sh .asyncio/hooks/
+cp "$SRC"/ci/mount.sh .asyncio/ci/
+HOOKS="$TMP/repo/.asyncio/hooks"
 git add Cargo.toml .gitignore && git -c core.hooksPath="$TMP/none" commit -qm "chore: seed"
 git -c core.hooksPath="$TMP/none" push -q origin main 2>/dev/null
 
 n=0
 push_with() { # <stub output> <stub exit> — commits one workflow change and pushes it through the hook
-    printf '%s\n' "$1" > .build/validation/stub-out
-    printf '%s\n' "$2" > .build/validation/stub-rc
+    printf '%s\n' "$1" > .asyncio/validation/stub-out
+    printf '%s\n' "$2" > .asyncio/validation/stub-rc
     n=$((n + 1))
     printf 'name: ci-%s\n' "$n" > .github/workflows/ci.yml
     git add .github/workflows/ci.yml && git -c core.hooksPath="$TMP/none" commit -qm "ci: change $n"
@@ -80,8 +86,8 @@ push_file() { # <path> — commits one change to <path> and pushes it through a 
     # From the remote's tip: the blocked pushes above left workflow commits unpushed,
     # and a push carrying them would run the tier whatever this change is.
     git reset -q --hard origin/main
-    printf '❌ Found 1 Rust toolchain pin(s) that are not the shared pin\n' > .build/validation/stub-out
-    printf '1\n' > .build/validation/stub-rc
+    printf '❌ Found 1 Rust toolchain pin(s) that are not the shared pin\n' > .asyncio/validation/stub-out
+    printf '1\n' > .asyncio/validation/stub-rc
     n=$((n + 1))
     mkdir -p "$(dirname "$1")" && printf '# change %s\n' "$n" >> "$1"
     git add "$1" && git -c core.hooksPath="$TMP/none" commit -qm "build: change $n"
@@ -198,7 +204,7 @@ says "and says why" "$OUT" "no path scripts/ci/pre-push-validated-paths names ch
 lacks "without claiming a validation it did not run" "$OUT" "Validation marker OK"
 push_code runner/src/lib.rs '^runner/\n'
 gated "a push inside the validated paths meets the marker gate"
-push_code Sources/App/Main.swift '# the Cargo workspace\n\n^runner/\n^\\.build$'
+push_code Sources/App/Main.swift '# the Cargo workspace\n\n^runner/\n^\\.asyncio$'
 check "comments and blank lines are read as in gated paths" 0 "$RC"
 push_code Sources/App/Main.swift '# only a comment\n'
 gated "a file with no pattern gates every push"

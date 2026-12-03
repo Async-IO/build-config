@@ -15,11 +15,16 @@ set -e
 # already on a remote is never re-judged: this push cannot change it, so it must
 # not block it. This runs before anything else, the docs-only exit included.
 HOOK_DIR=$(dirname "${BASH_SOURCE[0]}")
+# The mount of this build-config checkout in the consumer, for the messages and the
+# path patterns below; the default name when even ci/mount.sh is absent.
+MOUNT=.asyncio
+# shellcheck source=ci/mount.sh
+if . "$HOOK_DIR/../ci/mount.sh" 2>/dev/null; then MOUNT=$(build_config_mount); fi
 # shellcheck source=hooks/ai-attribution.sh
 if ! . "$HOOK_DIR/ai-attribution.sh"; then
     echo "BLOCKED: $HOOK_DIR/ai-attribution.sh is missing, so AI attribution cannot be checked."
-    echo "  Point core.hooksPath at the .build/hooks directory, and run:"
-    echo "    git submodule update --init --recursive .build"
+    echo "  Point core.hooksPath at the $MOUNT/hooks directory, and run:"
+    echo "    git submodule update --init --recursive $MOUNT"
     exit 1
 fi
 
@@ -141,9 +146,10 @@ CHANGED_FILES=$(git diff --name-only "$BASE_REF" HEAD 2>/dev/null || echo "")
 # Paths no validation tier reads: prose, and the agent/editor config that steers
 # Claude Code rather than the build. This is an allowlist on purpose — a denylist
 # of "things that matter" silently stops covering whatever gets added next.
-# The .build gitlink is here because bumping the shared build config changes the
+# The .asyncio gitlink is here because bumping the shared build config changes the
 # rules a future push is measured against, never the code in this one.
-INERT_RE='\.md$|^\.claude/|^\.build$|^\.gitignore$|^LICENSE'
+MOUNT_RE=$(printf '%s' "$MOUNT" | sed 's/[][\.*^$+?(){}|/]/\\&/g')
+INERT_RE='\.md$|^\.claude/|^'"$MOUNT_RE"'$|^\.gitignore$|^LICENSE'
 
 # A repo whose pre-push-validate.sh does read some of those paths (prompts kept as
 # Markdown and checksummed in a manifest) names them in this file: one extended
@@ -295,13 +301,14 @@ RUST_CHANGE_RE='\.rs$|(^|/)Cargo\.(toml|lock)$|(^|/)(clippy|rustfmt|rust-toolcha
 # This sits BEFORE the Rust-only exit below on purpose: validate.sh reads more than
 # Rust (.github/workflows/ and actions/, JS/TS test files, the register config, the
 # Rust toolchain pin's copies in Dockerfiles), so a workflow-only push still needs it,
-# and so does a bare .build bump: that is how a new shared pin reaches a repo. The regex
+# and so does a bare .asyncio bump: that is how a new shared pin reaches a repo. The regex
 # over-matches by design; a needless half-second beats a missed violation.
-ARCH_VALIDATE="$PROJECT_ROOT/.build/validation/validate.sh"
-VALIDATION_CHANGE_RE="$RUST_CHANGE_RE"'|^\.github/(workflows|actions)/|(^|/)[^/]*[Dd]ockerfile[^/]*$|^\.build$|(^|/)(validation-patterns\.local|ignored-tests-allowlist|registre)\.toml$|(^|/)feature-phases\.ya?ml$|\.(test|spec)\.[jt]sx?$'
+# validate.sh is the one beside this hook, wherever the consumer mounted build-config.
+ARCH_VALIDATE="$HOOK_DIR/../validation/validate.sh"
+VALIDATION_CHANGE_RE="$RUST_CHANGE_RE"'|^\.github/(workflows|actions)/|(^|/)[^/]*[Dd]ockerfile[^/]*$|^'"$MOUNT_RE"'$|(^|/)(validation-patterns\.local|ignored-tests-allowlist|registre)\.toml$|(^|/)feature-phases\.ya?ml$|\.(test|spec)\.[jt]sx?$'
 
 if [ ! -f "$ARCH_VALIDATE" ]; then
-    echo "Pre-push: .build/validation/validate.sh missing — run: git submodule update --init --recursive"
+    echo "Pre-push: $MOUNT/validation/validate.sh missing — run: git submodule update --init --recursive"
 elif [ -z "$CHANGED_FILES" ] || printf '%s\n' "$CHANGED_FILES" | grep -qE "$VALIDATION_CHANGE_RE"; then
     # An empty CHANGED_FILES means the diff could not be computed, not that nothing
     # changed, so run the gate rather than skip it — same stance as the checks above.

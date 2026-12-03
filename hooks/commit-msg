@@ -28,11 +28,16 @@ MSG_FILE="$1"
 # commits again before they leave the machine. A missing rules file refuses
 # the commit: without it every check below would pass by matching nothing.
 HOOK_DIR=$(dirname "${BASH_SOURCE[0]}")
+# The mount of this build-config checkout in the consumer, for the messages and the
+# path patterns below; the default name when even ci/mount.sh is absent.
+MOUNT=.asyncio
+# shellcheck source=ci/mount.sh
+if . "$HOOK_DIR/../ci/mount.sh" 2>/dev/null; then MOUNT=$(build_config_mount); fi
 # shellcheck source=hooks/ai-attribution.sh
 if ! . "$HOOK_DIR/ai-attribution.sh"; then
     echo "❌ ERROR: $HOOK_DIR/ai-attribution.sh is missing, so AI attribution cannot be checked."
-    echo "   Point core.hooksPath at the .build/hooks directory, and run:"
-    echo "     git submodule update --init --recursive .build"
+    echo "   Point core.hooksPath at the $MOUNT/hooks directory, and run:"
+    echo "     git submodule update --init --recursive $MOUNT"
     exit 1
 fi
 

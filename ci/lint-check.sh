@@ -6,7 +6,8 @@
 
 set -e
 
-BUILD_DIR="${1:-.build}"
+# The build-config checkout this script sits in, unless another is named.
+BUILD_DIR="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)}"
 BASELINE="$BUILD_DIR/cargo/lints.toml"
 CARGO_TOML="Cargo.toml"
 

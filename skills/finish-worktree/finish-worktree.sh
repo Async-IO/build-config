@@ -5,15 +5,15 @@
 # ABOUTME: Records the branch and worktree for merge-and-cleanup.sh and prints how to watch this repo's CI
 
 # The whole script is one compound command, so bash has parsed all of it before
-# the first line runs. It lives in .build (or in the tree being rebased), and the
+# the first line runs. It lives in .asyncio (or in the tree being rebased), and the
 # rebase below can rewrite this very file; bash reads a script as it executes it
 # and would otherwise carry on at the same byte offset of the new text.
 {
 set -euo pipefail
 
 # Resolve this file through every symlink: a consumer invokes it as
-# .claude/skills/finish-worktree/finish-worktree.sh (a link into .build/skills) or
-# straight from .build/skills, and the lib sits beside the real skill directory,
+# .claude/skills/finish-worktree/finish-worktree.sh (a link into .asyncio/skills) or
+# straight from .asyncio/skills, and the lib sits beside the real skill directory,
 # never beside the link.
 SELF="${BASH_SOURCE[0]}"
 while [ -L "$SELF" ]; do
@@ -55,7 +55,7 @@ fi
 if [[ -z "$(pre_push_gate)" ]] && ! pre_push_hook_armed; then
     echo "Error: this repo has no $PRE_PUSH_GATE and no armed pre-push hook"
     echo "       ($(git rev-parse --git-path hooks)/pre-push), so the push would run no gate at all."
-    echo "       Arm the hooks with: bash .build/ci/bootstrap-repo.sh"
+    echo "       Arm the hooks with: bash $(build_config_mount)/ci/bootstrap-repo.sh"
     exit 1
 fi
 
@@ -73,7 +73,7 @@ if [[ "$(git rev-parse "origin/$MAIN_BRANCH")" != "$(git merge-base HEAD "origin
         exit 1
     fi
     echo "Rebase complete."
-    # A rebase onto a main that bumped .build moves the gitlink but not the
+    # A rebase onto a main that bumped .asyncio moves the gitlink but not the
     # checkout, so the gate below would run the previous build-config against the
     # new tree. The tree was clean before the rebase, so nothing local is lost.
     git submodule update --init --recursive
@@ -94,7 +94,7 @@ if [[ -n "$GATE" ]]; then
         exit 1
     fi
 else
-    echo "No $PRE_PUSH_GATE in this repo: the push below runs .build/hooks/pre-push's"
+    echo "No $PRE_PUSH_GATE in this repo: the push below runs $(build_config_mount)/hooks/pre-push's"
     echo "inline gate (validate.sh, then fmt and clippy on the changed crates)."
 fi
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Async-IO.org
-# ABOUTME: Creates a feature branch in its own git worktree, with .build checked out and the hooks armed
+# ABOUTME: Creates a feature branch in its own git worktree, with .asyncio checked out and the hooks armed
 # ABOUTME: Copies the untracked .envrc and .mcp.json when the main worktree has them, and stamps the owner
 
 set -euo pipefail
 
 # Resolve this file through every symlink: a consumer invokes it as
-# .claude/skills/create-worktree/create-worktree.sh (a link into .build/skills) or
-# straight from .build/skills, and the lib sits beside the real skill directory,
+# .claude/skills/create-worktree/create-worktree.sh (a link into .asyncio/skills) or
+# straight from .asyncio/skills, and the lib sits beside the real skill directory,
 # never beside the link.
 SELF="${BASH_SOURCE[0]}"
 while [ -L "$SELF" ]; do
@@ -25,7 +25,7 @@ usage() {
 Usage: create-worktree.sh <branch-name> [worktree-path]
 
 Creates <branch-name> from the current HEAD in a new worktree, checks out the
-.build submodule there so the git hooks run, copies .envrc and .mcp.json from
+.asyncio submodule there so the git hooks run, copies .envrc and .mcp.json from
 the main worktree when it has them, and stamps the worktree as this session's.
 
   worktree-path  default: <parent of the main worktree>/<prefix>-<branch, / as ->
@@ -56,8 +56,8 @@ echo "Worktree path: $WORKTREE_PATH"
 git worktree add -b "$BRANCH_NAME" "$WORKTREE_PATH"
 
 # Populate submodules. NOT optional: core.hooksPath is the relative path
-# .build/hooks, which git resolves against each worktree's own root. A fresh
-# worktree gets an empty .build/, so git finds no hooks directory and silently
+# .asyncio/hooks, which git resolves against each worktree's own root. A fresh
+# worktree gets an empty .asyncio/, so git finds no hooks directory and silently
 # runs NO hooks at all — commit-msg, pre-commit, and pre-push alike. That reads
 # exactly like hooks passing, so an unvalidated push looks clean. The nested
 # vendor/llm-registre submodule carries limitation-gates.sh, which validate.sh
@@ -65,8 +65,9 @@ git worktree add -b "$BRANCH_NAME" "$WORKTREE_PATH"
 echo "Initializing submodules (hooks + validation)..."
 git -C "$WORKTREE_PATH" submodule update --init --recursive
 
-if [[ ! -x "$WORKTREE_PATH/.build/hooks/commit-msg" ]]; then
-    echo "ERROR: .build/hooks/commit-msg missing after submodule init." >&2
+MOUNT="$(build_config_mount)"
+if [[ ! -x "$WORKTREE_PATH/$MOUNT/hooks/commit-msg" ]]; then
+    echo "ERROR: $MOUNT/hooks/commit-msg missing after submodule init." >&2
     echo "       This worktree would run with NO git hooks. Fix before committing." >&2
     exit 1
 fi
@@ -75,8 +76,8 @@ fi
 # lists .savoir/) gets the clone now: Claude Code reads CLAUDE.md imports before any
 # SessionStart hook runs, so a clone made by the first session's hook would only serve
 # the second. A repo that has not opted in gets no output and no clone.
-if [[ -f "$WORKTREE_PATH/.build/ci/savoir.sh" ]]; then
-    (cd "$WORKTREE_PATH" && bash .build/ci/savoir.sh sync)
+if [[ -f "$WORKTREE_PATH/$MOUNT/ci/savoir.sh" ]]; then
+    (cd "$WORKTREE_PATH" && bash "$MOUNT/ci/savoir.sh" sync)
 fi
 
 # Stamp the worktree as this session's, so the status line (and any repo tooling that

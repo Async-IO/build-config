@@ -16,8 +16,8 @@ Any of these, without exception:
 - You found a gap while reading code and are not fixing it in this change.
 
 The gates are the Apache-2.0 [llm-registre](https://github.com/dravr-ai/llm-registre) tool,
-vendored at `.build/vendor/llm-registre/` and run by this repo's validation script at pre-push
-and in CI (`.build/validation/validate.sh`, or `scripts/ci/architectural-validation.sh` where a
+vendored at `.asyncio/vendor/llm-registre/` and run by this repo's validation script at pre-push
+and in CI (`.asyncio/validation/validate.sh`, or `scripts/ci/architectural-validation.sh` where a
 repo has its own).
 
 ## Step 0 — try to not need this
@@ -107,9 +107,9 @@ cannot silently become forever. Keep values free of `": "` and `" #"`.
 ## Step 4 — verify
 
 ```bash
-.build/vendor/llm-registre/limitation-gates.sh crates src        # scan dirs this repo has
-./.build/validation/validate.sh                                  # or the full validation run
-.build/vendor/llm-registre/limitation-gates.sh --verify-tracker  # online: needs gh with read access to the tracker
+.asyncio/vendor/llm-registre/limitation-gates.sh crates src        # scan dirs this repo has
+./.asyncio/validation/validate.sh                                  # or the full validation run
+.asyncio/vendor/llm-registre/limitation-gates.sh --verify-tracker  # online: needs gh with read access to the tracker
 ```
 
 Expect every gate green.

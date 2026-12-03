@@ -24,7 +24,7 @@ fi
 # branch's older gitlink, and the merge records it over the newer one. Nothing
 # fails loudly: the submodule silently becomes the old revision, core.hooksPath
 # finds fewer hooks, validate.sh loses its register gates, and every
-# .claude/skills symlink into .build/skills dangles — a dangling skill symlink
+# .claude/skills symlink into .asyncio/skills dangles — a dangling skill symlink
 # is not an error, the skill simply stops existing.
 #
 # A deliberate rollback stays possible: stage the submodule by itself.

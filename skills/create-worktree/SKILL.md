@@ -13,11 +13,11 @@ user-invocable: true
 ```
 
 ## Purpose
-Creates a new git worktree with a feature branch, ready to commit and push: the `.build`
+Creates a new git worktree with a feature branch, ready to commit and push: the `.asyncio`
 submodule checked out (without it the git hooks silently do not run), the untracked
 environment files copied, and the worktree stamped as this session's.
 
-Shared from `Async-IO/build-config` (`.build/skills/create-worktree`), so it behaves the same
+Shared from `Async-IO/build-config` (`.asyncio/skills/create-worktree`), so it behaves the same
 in every Async-IO repository.
 
 ## Usage
@@ -29,7 +29,7 @@ in every Async-IO repository.
 1. Creates branch `<branch-name>` from the current HEAD in a new worktree at
    `<parent of the main worktree>/<prefix>-<branch, / as ->` (layout below)
 2. Runs `git submodule update --init --recursive` there, and refuses to finish when
-   `.build/hooks/commit-msg` is missing
+   `.asyncio/hooks/commit-msg` is missing
 3. Stamps the worktree's git-dir with this session's id (`claude-session`), for the status line
 4. Copies `.envrc` and `.mcp.json` from the main worktree when it has them (a repo without
    them skips this step silently)
